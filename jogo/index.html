@@ -12,7 +12,7 @@
 <title>Depois da Queda — Prefeitura Z</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="jogo.css?v=expansao-9">
+<link rel="stylesheet" href="jogo.css?v=comporta-10">
 </head>
 <body data-tela="tela-carregando">
 
@@ -112,7 +112,7 @@
   <div class="painel lateral" id="bipe" role="dialog" aria-labelledby="bipe-t" hidden>
     <div class="painel-topo"><h2 id="bipe-t">Bipe</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
     <button type="button" class="botao" id="bipe-rotas" hidden>Ver rotas</button>
-    <ol class="bipe-lista" id="bipe-lista"></ol>
+    <p id="bipe-campo"></p><button id="bipe-voltar" type="button" class="botao" hidden>Chamar de volta</button><ol class="bipe-lista" id="bipe-lista"></ol>
   </div>
 
   <div class="painel centro-painel" id="ajuda" role="dialog" aria-labelledby="ajuda-t" hidden>
@@ -140,8 +140,10 @@
   </div>
 
   <div class="painel centro-painel medio" id="rotas" role="dialog" aria-labelledby="rotas-t" hidden>
-    <div class="painel-topo"><h2 id="rotas-t">Rotas</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="painel-topo"><h2 id="rotas-t">Mapa de operações</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
     <p class="atributos" id="rotas-voce"></p>
+    <div class="op-campos"><label>Trocar região<select id="op-area"></select></label><label>Selecionar rota<select id="op-rota"></select></label><button type="button" class="botao" id="op-ver">Ver mapa</button></div>
+    <div id="op-mapa" hidden></div><div id="op-cenario"></div><div id="op-dificuldades"></div>
     <ul class="lista rotas-lista" id="rotas-lista"></ul>
     <form class="ronda-config" id="ronda-config" hidden>
       <h3 id="ronda-titulo"></h3>
@@ -158,7 +160,7 @@
   <div class="painel centro-painel medio" id="mochila" role="dialog" aria-labelledby="mochila-t" hidden>
     <div class="painel-topo"><h2 id="mochila-t">Mochila e armazém</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
     <div class="ficha-mochila">
-      <canvas id="mochila-retrato" width="96" height="144" aria-hidden="true"></canvas>
+      <div><canvas id="mochila-retrato" width="96" height="144" aria-hidden="true"></canvas><button id="mochila-girar" class="botao">Girar</button></div>
       <div><h3 id="mochila-nome"></h3>
         <p class="atributos" id="mochila-voce"></p>
         <div class="xp"><span id="mochila-xp-n"></span><progress id="mochila-xp" max="100" aria-label="Progresso de nível"></progress></div>
@@ -208,7 +210,7 @@
     <p id="relatorio-texto"></p>
     <ul class="lista" id="relatorio-lista"></ul>
     <p class="nota" id="relatorio-nota"></p>
-    <button type="button" class="botao primario" id="btn-relatorio-ok">Voltar pro abrigo</button>
+    <button id="rel-rota" class="botao">Rever rota</button><button id="rel-receita" class="botao" hidden>Ver receita fixada</button> <button type="button" class="botao primario" id="btn-relatorio-ok">Voltar pro abrigo</button>
   </div>
 
   <div class="painel centro-painel largo" id="gestao" role="dialog" aria-labelledby="gestao-t" hidden>
@@ -243,15 +245,15 @@
 
 <footer class="direitos-site">© 2026 Prefeitura Z. Todos os direitos reservados.</footer>
 
-<script src="mundo.js?v=expansao-9"></script>
-<script src="arte.js?v=expansao-9"></script>
-<script src="area.js?v=expansao-9"></script>
-<script src="areaEstacao.js?v=expansao-9"></script>
-<script src="areaPorto.js?v=expansao-9"></script>
-<script src="areaExpansao.js?v=expansao-9"></script>
-<script src="motor.js?v=expansao-9"></script>
-<script src="expedicao.js?v=expansao-9"></script>
+<script src="mundo.js?v=comporta-10"></script>
+<script src="arte.js?v=comporta-10"></script>
+<script src="area.js?v=comporta-10"></script>
+<script src="areaEstacao.js?v=comporta-10"></script>
+<script src="areaPorto.js?v=comporta-10"></script>
+<script src="areaExpansao.js?v=comporta-10"></script>
+<script src="motor.js?v=comporta-10"></script>
+<script src="expedicao.js?v=comporta-10"></script>
 <script src="rede.js"></script>
-<script src="app.js?v=expansao-9"></script>
+<script src="app.js?v=comporta-10"></script>
 </body>
 </html>

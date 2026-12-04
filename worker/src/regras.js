@@ -3,7 +3,9 @@
 // inteira de uma vez e guarda o resultado. O navegador só assiste. Mudou número aqui? Suba VERSAO.
 import { AREAS_NOVAS, ITENS_NOVOS, RECEITAS_NOVAS, INIMIGOS_NOVOS, ROTAS_NOVAS, ARCO, trilhaExpansao } from './expansao.js';
 
-export const VERSAO = 9;
+import { AREAS_COMPORTA, ITENS_COMPORTA, RECEITAS_COMPORTA, INIMIGOS_COMPORTA, ROTAS_COMPORTA, DIFICULDADES, marcasDificuldade } from './comporta.js';
+import { reforcoComporta } from './pressao.js';
+export const VERSAO = 10;
 
 // ---------- itens ----------
 // tipo: material | consumivel | missao | arma | protecao | mochila | ferramenta
@@ -31,6 +33,7 @@ export const ITENS = {
   mochila_cargueira: { nome: 'Mochila cargueira', tipo: 'mochila', capacidade: 48, valor: 130, desc: 'Armação de carrinho de feira com saco de ráfia duplo.' },
   kit_desmonte: { nome: 'Kit de desmonte', tipo: 'ferramenta', sucataExtra: 2, valor: 120, desc: 'Serra, alicate e chave de roda numa bolsa de cintura.' },
   ...ITENS_NOVOS,
+  ...ITENS_COMPORTA,
 };
 export const EQUIPAVEIS = ['arma', 'protecao', 'mochila', 'ferramenta'];
 export const KIT_INICIAL = ['barra_portao', 'jaqueta_ronda', 'mochila_lona'];
@@ -46,6 +49,7 @@ export const RECEITAS = {
   mochila_cargueira: { nome: 'Mochila cargueira', gasta: { tecido: 24, pecas: 4 }, equip: 'mochila_cargueira' },
   kit_desmonte: { nome: 'Kit de desmonte', gasta: { pecas: 10, peca_eletrica: 3 }, equip: 'kit_desmonte' },
   ...RECEITAS_NOVAS,
+  ...RECEITAS_COMPORTA,
 };
 export const CUSTO_REPARO_POR_PONTO = 0.25;
 export const reparoPorPonto = item => Math.max(CUSTO_REPARO_POR_PONTO, (ITENS[item]?.compra || ITENS[item]?.valor || 0) * 0.002);   // créditos por ponto de condição, arredondado pra cima
@@ -90,6 +94,7 @@ export const INIMIGOS = {
   mastim: { nome: 'O Mastim', vida: 290, ataque: 12, defesa: 18, cadencia: 1.6, evasao: 0.1, xp: 260, chefe: true, bicho: true, pesadoACada: 4, pesadoFator: 2.0 },
   porteiro: { nome: 'O Porteiro', vida: 135, ataque: 9, defesa: 25, cadencia: 2.4, evasao: 0, xp: 90, chefe: true, pesadoACada: 4, pesadoFator: 2.2 },
   ...INIMIGOS_NOVOS,
+  ...INIMIGOS_COMPORTA,
 };
 
 // ---------- rotas ----------
@@ -100,6 +105,7 @@ export const AREAS = {
   estacao: { nome: 'Feira da Estação', requer: 'rota4_concluida' },
   porto: { nome: 'Cais do Porto', requer: 'maquinista_vencido' },
   ...AREAS_NOVAS,
+  ...AREAS_COMPORTA,
 };
 // pontos em células do mapa da área; "enc" lista os inimigos da parada. O mapa desenhado no cliente segue estes pontos.
 const SAIDA = [2.5, 12.5];
@@ -285,15 +291,16 @@ export const ROTAS = {
     repete: 'mastim_vencido',
   },
   ...ROTAS_NOVAS,
+  ...ROTAS_COMPORTA,
 };
 export const VEL_ANDAR = 1.9;        // células por segundo na rua
 const TEMPO_REVISTA = 3;           // segundos revistando depois de cada parada
 const RESPIRO = 6;                   // vida recuperada depois de cada parada vencida
 
 // ---------- progressão ----------
-export const NIVEL_MAX = 60;
+export const NIVEL_MAX = 80;
 export const xpParaSubir = L => L < 30 ? Math.round(100 * L ** 1.55)
-  : 4800 + Math.floor((L - 30) / 10) * 1200 + (L - 30) % 10 * 160;
+  : L >= 60 ? 12000 + 1200 * (L - 60) : 4800 + Math.floor((L - 30) / 10) * 1200 + (L - 30) % 10 * 160;
 export const XP_NIVEIS = Object.freeze(Array.from({ length: NIVEL_MAX }, (_, i) => i).reduce((valores, i) => {
   valores.push(i === 0 ? 0 : valores[i - 1] + xpParaSubir(i));
   return valores;
@@ -301,10 +308,19 @@ export const XP_NIVEIS = Object.freeze(Array.from({ length: NIVEL_MAX }, (_, i) 
 export function nivelDe(xpTotal) {
   let L = 1, resto = Math.max(0, Math.floor(xpTotal || 0));
   while (L < NIVEL_MAX && resto >= xpParaSubir(L)) { resto -= xpParaSubir(L); L++; }
-  return { nivel: L, xpNoNivel: resto, xpProximo: L < NIVEL_MAX ? xpParaSubir(L) : 0 };
+  return { nivel: L, xpNoNivel: L === NIVEL_MAX ? 0 : resto, xpProximo: L < NIVEL_MAX ? xpParaSubir(L) : 0 };
 }
 
+export const XP_INICIO_COMPORTA = XP_NIVEIS[59];
+export function xpDeRota(total, ganho, comporta) {
+  const teto = comporta ? XP_NIVEIS.at(-1) : XP_INICIO_COMPORTA;
+  return Math.max(0, Math.min(ganho, teto - total));
+}
 export const ORIGEM_BONUS = {
+  caldeireiro: {txt:'Reduz em 15% o primeiro impacto pesado de cada encontro. Útil nas oficinas.'},
+  eletricista: {txt:'Reduz em 20% o dano dos pulsos da Linha e da Central.'},
+  ferroviario: {txt:'Ataca 8% mais depressa enquanto enfrenta dois ou mais inimigos. Útil no Desvio.'},
+  almoxarife: {txt:'Consegue onze voltas por kit de campo em rotas pagas.'},
   brigadista: { vida: 8, txt: '+8 de vida' },
   mecanico: { desgaste: 0.7, txt: 'equipamento gasta 30% menos' },
   batedor: { evasao: 0.03, txt: '+3 pontos de esquiva' },
@@ -322,7 +338,7 @@ export function atributos({ xp, origem, equipados, ferido }) {
   const arma = eq('arma'), prot = eq('protecao'), moch = eq('mochila'), ferr = eq('ferramenta');
   const vidaCheia = 60 + 8 * (nivel - 1) + (b.vida || 0);
   return {
-    nivel,
+    nivel, origem, xpTotal:xp, impacto:(prot?.def.impacto || 0)*(prot?.f || 0), filtro:prot?.def.filtro || 0,
     vidaMax: ferido ? Math.round(vidaCheia * 0.75) : vidaCheia,
     ataque: Math.round(6 + nivel + (arma ? arma.def.ataque * arma.f : 0)),
     defesa: Math.round(prot ? prot.def.defesa * prot.f : 0),
@@ -333,7 +349,7 @@ export function atributos({ xp, origem, equipados, ferido }) {
     alerta: moch?.def.alerta || 0,
     recupera: ferr?.def.recupera, extra: ferr?.def.extra || 0,
     critico: 0.08, criticoFator: 1.6,
-    capacidade: (moch ? moch.def.capacidade : 6) + (b.capacidade || 0),
+    capacidade: (moch ? moch.def.capacidade : 6) + (b.capacidade || 0) + (prot?.def.carga || 0),
     sucataExtra: ferr ? ferr.def.sucataExtra : 0,
     respiro: RESPIRO + (b.respiro || 0) + (moch?.def.respiro || 0),
     desgaste: b.desgaste || 1,
@@ -366,7 +382,10 @@ function golpe(rnd, atq, alvo, fator = 1) {
 // Devolve { duracao, log, pontosSalvos, final } com tempos em segundos desde a saída.
 export function simular(rotaId, attrs, semente, ctx = {}) {
   const rota = ROTAS[rotaId];
-  const rnd = sorteador(semente), forca = rota.forca || 1;
+  const dificuldade = ctx.dificuldade || 'incursao';
+  const desafio = rota.comporta ? DIFICULDADES[dificuldade] : null;
+  const rnd = sorteador(semente), forca = (rota.chefe ? desafio?.forcaChefe : desafio?.forca) || rota.forca || 1;
+  let sangramento = 0;
   const log = [], salvos = [], sinais = [];
   let t = 0, pos = ctx.origem || SAIDA, vida = Math.max(1, Math.min(attrs.vidaMax, ctx.vidaInicial || attrs.vidaMax)), carga = 0, xp = 0, paradas = 0;
   const itens = {}, perdidos = {}, marcas = [];
@@ -396,9 +415,27 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
     const i = ordem[passo], pt = rota.pontos[i];
     mover(pt.p, 'ir', VEL_ANDAR, { n: i });
     if (pt.enc.length) {
-      const ini = pt.enc.map((tipo, k) => ({ k, tipo, ...INIMIGOS[tipo], vida: Math.round(INIMIGOS[tipo].vida * forca), ataque: INIMIGOS[tipo].ataque * forca, vidaAtual: Math.round(INIMIGOS[tipo].vida * forca), prox: 0.9 + k * 0.45 + rnd() * 0.4, golpes: 0 }));
+      const grupo = [...pt.enc], ultima = i === rota.pontos.length - 1;
+      if (desafio && ultima && rota.chefe) {
+        if (dificuldade !== 'cerco') grupo.push('vigia_turno');
+        if (dificuldade !== 'incursao') grupo.push('elite_turno');
+      } else if (desafio && ultima && dificuldade !== 'incursao') {
+        grupo.push('vigia_turno');
+        if (dificuldade === 'colapso') grupo.push('elite_turno');
+      }
+      if (grupo.includes('sinaleiro')) grupo.push('vigia_turno');
+      const reforco = reforcoComporta(rota,dificuldade,rnd,ultima);
+      grupo.push(...reforco);
+      const ini = grupo.map((tipo, k) => ({ k, tipo, ...INIMIGOS[tipo], vida: Math.round(INIMIGOS[tipo].vida * forca), ataque: INIMIGOS[tipo].ataque * forca, vidaAtual: Math.round(INIMIGOS[tipo].vida * forca), prox: 0.9 + k * 0.45 + rnd() * 0.4, golpes: 0 }));
       log.push({ t: r1(t), e: 'enc', i, ini: ini.map(n => ({ tipo: n.tipo, vida: n.vida })) });
+      let primeiroPesado = true;
+      if (reforco.length) avisar(ini[0],0,'Passos na via lateral. Uma segunda patrulha chegou.', '#e6af75','alarme');
       for (const n of ini) {
+        if (n.tipo === 'sinaleiro') {
+          avisar(n, 0, 'A lanterna subiu. Reforços chegam pelos trilhos.', '#fdd389', 'alarme');
+          ini.findLast(v => v.tipo === 'vigia_turno').prox += 3;
+        }
+        if (n.regional) avisar(n, 0, rota.resumo, '#dfbd7e');
         if (n.comportamento === 'caca') avisar(n, 0, 'Água parada. O predador arma uma emboscada.', '#afe9e7', 'agua', 'emboscar');
         if (n.comportamento === 'blindagem') avisar(n, 0, 'Placas cerradas. A penetração abre caminho.', '#d8b780');
       }
@@ -410,8 +447,15 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
         tc = menor;
         if (!quem) {
           const alvo = ini.find(n => n.vidaAtual > 0);
+          const cadenciaAtual = attrs.cadencia / (desafio && attrs.origem === 'ferroviario' && vivos >= 2 ? 1.08 : 1);
           const g = golpe(rnd, attrs, alvo);
           alvo.vidaAtual = Math.max(0, alvo.vidaAtual - g.dano);
+          if (desafio && alvo.chefe && !alvo.pressao && alvo.vidaAtual > 0 && alvo.vidaAtual <= alvo.vida * .6) {
+            alvo.pressao = true;
+            alvo.cadencia *= dificuldade === 'colapso' ? .8 : .85;
+            alvo.penetracao = dificuldade === 'colapso' ? 24 : 12;
+            avisar(alvo, tc, 'O ritmo mudou. O chefe acelera, atravessa parte da proteção e prepara impactos mais fortes.', '#ffb095', 'grave');
+          }
           if (alvo.comportamento === 'blindagem' && !alvo.placaQuebrada && attrs.penetracao >= 16 && alvo.vidaAtual > 0 && alvo.vidaAtual <= alvo.vida / 2) {
             alvo.placaQuebrada = true;
             alvo.defesa = Math.max(0, alvo.defesa - 18);
@@ -434,7 +478,7 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
           }
           log.push({ t: r1(t + tc), e: 'atk', de: 'j', em: alvo.k, ...g, v: alvo.vidaAtual });
           if (alvo.vidaAtual <= 0) { vivos--; xp += alvo.xp; log.push({ t: r1(t + tc + 0.25), e: 'cai', k: alvo.k }); }
-          proxJ += attrs.cadencia;
+          proxJ += cadenciaAtual;
         } else {
           quem.golpes++;
           let pesado = quem.pesadoACada && quem.golpes % quem.pesadoACada === 0;
@@ -466,13 +510,38 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
             if (fase === 1) avisar(quem, tc, 'Ondas sem vento. A emboscada vira perseguição.', '#afe9e7', 'agua', 'perseguir');
             if (fase === 3) avisar(quem, tc, 'O canal silenciou. O predador recua antes de emboscar de novo.', '#afe9e7', 'grave', 'recuar');
           }
+          if (quem.regional === 'oficinas' && quem.golpes % 4 === 3) avisar(quem,tc,'Chapa contra chapa. Prepare-se para o impacto.','#ffc579','grave');
+          const investida = quem.regional === 'aqueduto' && quem.golpes % 4 === 1;
+          if (investida) fator *= 1.35;
+          if (quem.regional === 'aqueduto' && quem.golpes % 4 === 3) fator *= .55;
+          let pulso = '';
+          if ((quem.regional === 'transmissao' || quem.regional === 'central') && quem.golpes % 2 === 0) {
+            const sobrecarga = !quem.descarregou && quem.vidaAtual <= quem.vida / 2;
+            if (sobrecarga) quem.descarregou = true;
+            fator *= (sobrecarga ? 2.25 : 1.15) * (1 - Math.min(.85,attrs.isolamento || 0)) * (attrs.origem === 'eletricista' ? .8 : 1);
+            pulso = sobrecarga ? 'Sobrecarga' : 'Pulso curto';
+          }
+          if (quem.pressao) fator *= pesado || pulso ? desafio.enrage : 1.12;
+          if (pesado) fator *= (1 - (attrs.impacto || 0)) * (primeiroPesado && attrs.origem === 'caldeireiro' ? .85 : 1);
           const g = golpe(rnd, quem, attrs, fator);
+          if (pulso) avisar(quem,tc,pulso+' · '+g.dano+' de dano.','#95d5ff','agudo');
+          if (pesado && g.dano) primeiroPesado=false;
+          if (investida && g.dano) {
+            sangramento=Math.ceil(4*(1-(attrs.filtro||0)));
+            avisar(quem,tc,'A bomba disparou. A investida abriu um ferimento.','#a9d6d4','agua');
+          }
           vida = Math.max(0, vida - g.dano);
           log.push({ t: r1(t + tc), e: 'atk', de: quem.k, em: 'j', ...g, ...(pesado ? { pesado: 1 } : {}), v: vida });
           quem.prox += quem.cadencia;
         }
       }
       t += tc + 0.6;
+      if (vida>0 && (sangramento || (desafio && dificuldade==='colapso'))) {
+        const dano = (sangramento ? 12 : 0) + (dificuldade === 'colapso' ? 22 : 0);
+        vida = Math.max(0, vida - dano); sangramento = Math.max(0, sangramento - 1);
+        log.push({ t: r1(t), e: 'ambiente', v: vida, dano });
+        avisar(ini[0], 0, 'Dano ambiental na parada: ' + dano + ' de vida.', '#f0a778');
+      }
       if (vida <= 0) { motivo = 'derrota'; log.push({ t: r1(t), e: 'caiu' }); break; }
       // revista: saque da parada
       const ganho = {};
@@ -488,14 +557,20 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
         equipGanho = item; marcas.push(marca); primeira = rota.primeira || 0;
         if (trofeu) ganho[trofeu] = pegar(trofeu, 1);
       }
-      const cura = Math.min(attrs.respiro, attrs.vidaMax - vida); vida += cura;
-      t += TEMPO_REVISTA; paradas++;
+      if (desafio && passo === ordem.length - 1) {
+        for (const [id,chance] of [[rota.material,desafio.base],[rota.raro,desafio.raro],[rota.excepcional,desafio.excepcional]]) {
+          if (id && rnd() < chance) { const cabe = pegar(id, 1); if (cabe) ganho[id] = cabe; }
+        }
+      }
+      const cura = Math.min(Math.round(attrs.respiro * (desafio?.cura ?? 1)), attrs.vidaMax - vida); vida += cura;
+      t += desafio?.revista ?? TEMPO_REVISTA; paradas++;
       log.push({ t: r1(t), e: 'saque', i, itens: ganho, xp, v: vida, carga, ...(equipGanho && pt.primeiraVez ? { equip: equipGanho } : {}) });
-      salvos.push({ t: r1(t), xp, itens: { ...itens }, paradas, vida, equip: equipGanho, primeira, marcas: [...marcas] });
+      salvos.push({ t: r1(t), xp, itens: desafio ? {} : { ...itens }, paradas, vida, equip: equipGanho, primeira, marcas: [...marcas] });
       if (carga >= attrs.capacidade && passo < ordem.length - 1) { motivo = 'mochila'; break; }
     }
   }
   if (motivo === 'concluida' && rota.marca) marcas.push(rota.marca);
+  if (desafio && motivo === 'concluida' && !ctx.ronda) marcas.push(marcasDificuldade(rotaId,dificuldade));
   // volta pro portão (derrotado volta carregado, mais devagar). No farm (ctx.semVolta) ele fica na área:
   // a volta acaba na última revista e a próxima começa dali mesmo. Só quem cai é carregado de volta.
   const ficou = pos;
@@ -514,6 +589,11 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
     creditos: (motivo === 'concluida' ? (ctx.ronda ? rota.creditosRonda : rota.creditos) || 0 : 0) + primeira,
     vidaFinal: vida, vidaMax: attrs.vidaMax, pos: ficou,
   };
+  if (Number.isFinite(attrs.xpTotal)) {
+    final.xp = xpDeRota(attrs.xpTotal,final.xp,rota.comporta);
+    for (const marco of salvos) marco.xp = xpDeRota(attrs.xpTotal,marco.xp,rota.comporta);
+    for (const evento of log) if (evento.e==='saque') evento.xp=xpDeRota(attrs.xpTotal,evento.xp,rota.comporta);
+  }
   return { duracao, log, salvos, final };
 }
 
@@ -558,20 +638,22 @@ export function simularRonda(rotaId, base, semente, op) {
   const pedidos = Math.max(1, Math.min(RONDA.ciclosMax, op.ciclos || RONDA.ciclosMax));
   let t = 0, xp = base.xp, sup = base.suprimentos, vida = null, parada = 'ciclos', pos = null;
   const usaKit = ROTAS[rotaId].custo > 0;
+  const porKit = base.origem==='almoxarife' ? 11 : RONDA.voltasPorKit;
   const ciclos = [];
   while (ciclos.length < pedidos) {
     // rota que não gasta kit pra sair (a Rua de Cima) também não gasta no farm: sempre dá pra deixar o boneco lá
-    const pedeKit = usaKit && ciclos.length % RONDA.voltasPorKit === 0;
+    const pedeKit = usaKit && ciclos.length % porKit === 0;
     if (pedeKit && sup < 1) { parada = 'suprimentos'; break; }
     if (['arma', 'protecao'].some(k => equipados[k] && equipados[k].condicao < RONDA.condicaoMin)) { parada = 'equipamento'; break; }
     const attrs = atributos({ xp, origem: base.origem, equipados, ferido: false });
-    const vidaInicial = vida == null ? attrs.vidaMax : Math.min(attrs.vidaMax, Math.round(vida + attrs.vidaMax * RONDA.descansoCura));
+    const descanso = ROTAS[rotaId].comporta ? ({ incursao: .32, cerco: .24, colapso: .17 }[op.dificuldade || 'incursao']) : RONDA.descansoCura;
+    const vidaInicial = vida == null ? attrs.vidaMax : Math.min(attrs.vidaMax, Math.round(vida + attrs.vidaMax * descanso));
     if (ciclos.length && vidaInicial / attrs.vidaMax < op.vidaMin) { parada = 'vida'; break; }
     const t0 = ciclos.length ? t + RONDA.descansoSeg : 0;
     const sementeCiclo = Math.floor(rnd() * 4294967296) >>> 0;
     // volta ímpar faz a rota ao contrário: começa na parada onde ele já está, sem atravessar a rua de novo
     const inv = ciclos.length % 2 === 1;
-    const sim = simular(rotaId, attrs, sementeCiclo, { flags: base.flags, temRegistro: true, vidaInicial, origem: pos, semVolta: true, inverso: inv, ronda: true });
+    const sim = simular(rotaId, attrs, sementeCiclo, { dificuldade: op.dificuldade, flags: base.flags, temRegistro: true, vidaInicial, origem: pos, semVolta: true, inverso: inv, ronda: true });
     if (t0 + sim.duracao + retornoDe(sim.final.pos, rotaId) > RONDA.limiteSeg) { parada = 'tempo'; break; }
     // no farm o desgaste é fracionado e só arredonda no total: com arredondar volta a volta, toda volta gastava 1 ponto no mínimo
     const gasto = desgaste(sim.final, { desgaste: attrs.desgaste * RONDA.desgaste }, true);
@@ -584,7 +666,7 @@ export function simularRonda(rotaId, base, semente, op) {
   }
   // quem não caiu ainda anda da última parada até o portão
   const retorno = Math.ceil(retornoDe(pos, rotaId));
-  return { ciclos, duracao: t + retorno, parada, retorno, de: pos, kits: usaKit ? kitsDaRonda(ciclos.length) : 0, semKit: !usaKit };
+  return { ciclos, duracao: t + retorno, parada, retorno, de: pos, porKit, kits: usaKit ? kitsDaRonda(ciclos.length,porKit) : 0, semKit: !usaKit };
 }
 // o que já está valendo no instante t: só voltas inteiras contam
 export function rondaAte(ronda, t) {
@@ -619,9 +701,9 @@ export function desgaste(final, attrs, fracao = false) {
 // o que o navegador precisa pra desenhar e explicar (sem nada secreto)
 export function catalogo() {
   return {
-    versao: VERSAO, xpNiveis: XP_NIVEIS, requisitos: ARCO, itens: ITENS, loja: LOJA, revenda: REVENDA, receitas: RECEITAS, inimigos: INIMIGOS,
+    versao: VERSAO, dificuldades: DIFICULDADES, xpNiveis: XP_NIVEIS, requisitos: { ...ARCO, oficina_aceita: "Aceite Reabrir a Oficina com Bashar.", ...Object.fromEntries(Object.values(ROTAS_COMPORTA).map(r=>[r.marca,"Conclua "+r.nome+"."])) }, itens: ITENS, loja: LOJA, revenda: REVENDA, receitas: RECEITAS, inimigos: INIMIGOS,
     rotas: Object.fromEntries(Object.entries(ROTAS).map(([id, r]) => [id, {
-      area: r.area || 'entrada', nome: r.nome, resumo: r.resumo, custo: r.custo, requer: r.requer, repete: r.repete || null, perigo: r.perigo, chefe: r.chefe || null,
+      comporta: !!r.comporta, marca:r.marca, material:r.material, raro:r.raro, excepcional:r.excepcional, area: r.area || 'entrada', nome: r.nome, resumo: r.resumo, custo: r.custo, requer: r.requer, repete: r.repete || null, perigo: r.perigo, chefe: r.chefe || null,
       nivel: r.nivel || 1, creditos: r.creditos || 0, creditosRonda: r.creditosRonda || 0, primeira: r.primeira || 0, bonusXp: r.bonusXp || 0,
       pontos: r.pontos.map(p => ({ p: p.p, enc: p.enc })), saque: Object.keys(r.saque),
     }])),

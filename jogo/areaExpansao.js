@@ -68,4 +68,24 @@ PZ.areas.reservatorio = mapa('Reservatório de Knox', { cor: '11,36,45', escuro:
   predio(25, 2, 5, 2, 66, '#405a60');
   placa(10, 10, 'Canal de drenagem'); placa(21, 18, 'Casa de Bombas'); placa(32, 18, 'Túnel de inspeção'); placa(38, 22, 'Comporta principal');
 });
+
+// Docas, pórticos e equipamentos ficam fora das três vias de patrulha.
+const setores = [
+  ['oficinas','Distrito das Oficinas',T.CONCRETO,'#8d715a','Galpão de Encerados','Pátio das Prensas','Prensa suspensa'],
+  ['aqueduto','Aqueduto do Lodo',T.AGUA,'#52796e','Casa dos Filtros','Passarela de Serviço','Poço de retorno'],
+  ['ferrugem','Pátio da Ferrugem',T.CASCALHO,'#936c4f','Oficina de Bogies','Desvio de Carga','Cabine de sinais'],
+  ['transmissao','Linha de Transmissão',T.PEDRA,'#647683','Casa dos Isoladores','Galeria de Serviço','Torre de transmissão'],
+  ['central','Central de Retorno',T.CONCRETO,'#73736d','Sala de Retorno','Barramento','Centro de controle'],
+];
+for (const [id,nome,piso,cor,primeiro,segundo,portao] of setores) {
+  PZ.areas[id] = mapa(nome,{cor:id==='aqueduto'?'24,48,41':'37,32,27',escuro:.22,placa:cor},piso,({preencher,obj,predio,placa})=>{
+    predio(4,1,5,3,47,cor); predio(25,22,5,3,62,cor);
+    if(id==='oficinas') { obj('guindaste',33,2,2,2); obj('gerador',13,15,2,1); obj('carro',24,8,3,2,{modelo:'caminhao',cor:'#797354'}); }
+    if(id==='aqueduto') {obj('comporta',35,22,4,2);obj('tanque',14,2,2,2);obj('tanque',28,2,2,2);}
+    if(id==='ferrugem') {preencher(T.TRILHO,0,3,44,1);preencher(T.TRILHO,0,23,44,1);obj('guindaste',33,15,2,2);obj('carro',12,8,3,2,{modelo:'caminhao',cor:'#89674e'});}
+    if(id==='transmissao') { for(const x of [14,25,35]){obj('antena',x,3);obj('transformador',x,16,2,1);} }
+    if(id==='central') {predio(33,1,8,3,85,cor);obj('gerador',14,16,2,1);obj('transformador',26,9,2,1);obj('antena',35,22);}
+    placa(10,8,primeiro); placa(21,17,segundo); placa(32,14,'Via de serviço'); placa(38,10,portao);
+  });
+}
 })();

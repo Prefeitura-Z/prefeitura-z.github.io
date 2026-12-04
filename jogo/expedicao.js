@@ -38,7 +38,7 @@ class Expedicao {
   preparar() {
     const log = [...this.ex.log].sort((a, b) => a.t - b.t);
     this.duracao = log.length ? log[log.length - 1].t : 0;
-    this.pernas = []; this.paradas = []; this.golpes = []; this.saques = []; this.sinais = []; this.curas = []; this.sinalT = null;
+    this.pernas = []; this.paradas = []; this.golpes = []; this.saques = []; this.sinais = []; this.curas = []; this.danosAmbiente = []; this.sinalT = null;
     this.caiu = null; this.motivo = 'concluida';
     let par = null;
     for (const e of log) {
@@ -62,6 +62,7 @@ class Expedicao {
         this.paradas.push(par);
       } else if (e.e === 'sinal' && par) this.sinais.push({ ...e, par });
       else if (e.e === 'cura' && par) this.curas.push({ ...e, par });
+      else if (e.e === 'ambiente') this.danosAmbiente.push(e);
       else if (e.e === 'atk' && par) {
         const g = { ...e, par };
         this.golpes.push(g);
@@ -204,6 +205,11 @@ class Expedicao {
       const ini = g.par.ini[g.de === 'j' ? g.em : g.de];
       if (g.em === 'j') { vida = g.v; vidaT = g.t; feed.push({ t: g.t, cls: 'dano', txt: g.erro ? `${ini.nome} errou` : `${ini.nome} acertou você: ${g.dano}${g.pesado ? ' (golpe pesado)' : ''}` }); }
       else feed.push({ t: g.t, cls: g.crit ? 'crit' : '', txt: g.erro ? `Você errou ${ini.nome}` : `Você acertou ${ini.nome}: ${g.dano}${g.crit ? ' (crítico)' : ''}${g.v <= 0 ? ' e derrubou' : ''}` });
+    }
+    for (const e of this.danosAmbiente) {
+      if (e.t > t) break;
+      if (e.t >= vidaT) { vida = e.v; vidaT = e.t; }
+      feed.push({ t: e.t, cls: 'dano', txt: `Dano ambiental: ${e.dano}` });
     }
     for (const s of this.saques) {
       if (s.t > t) break;

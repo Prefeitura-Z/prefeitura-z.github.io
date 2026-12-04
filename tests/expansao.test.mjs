@@ -31,7 +31,7 @@ test('curva mantém todos os limiares antigos e recarrega XP excedente sem alter
     if (nivel > 1) assert.equal(nivelDe(xp - 1).nivel, nivel - 1);
     antigo += Math.round(100 * (nivel ** 1.55));
   }
-  assert.deepEqual(nivelDe(XP_NIVEIS.at(-1) + 500), { nivel: 60, xpNoNivel: 500, xpProximo: 0 });
+  assert.deepEqual(nivelDe(XP_NIVEIS.at(-1) + 500), { nivel: 80, xpNoNivel: 0, xpProximo: 0 });
   const m = await montarJogo();
   const r = await m.chamar('veterano', '/game/me');
   assert.equal(r.status, 200);
@@ -45,8 +45,10 @@ test('curva mantém todos os limiares antigos e recarrega XP excedente sem alter
   assert.ok(r.corpo.personagem.flags.mastim_vencido);
 });
 
-test('campanha passa pelas 15 rotas, preserva a expedição ao recarregar e paga troféus apenas uma vez', async () => {
+test('campanha passa pelas 15 rotas, preserva a expedição ao recarregar e paga troféus apenas uma vez', async t => {
   const m = await montarJogo();
+  const gerar = crypto.getRandomValues.bind(crypto);
+  t.mock.method(crypto, 'getRandomValues', b => b instanceof Uint32Array ? b.fill(0) : gerar(b));
   assert.equal((await POST(m,'incursao','reles_patio')).status, 400);
   assert.equal((await POST(m,'incursao','canais_knox')).status, 400);
   const accept = await m.chamar('incursao', '/game/npc/interact', { npc: 'bashar', escolha: 'sinal' });

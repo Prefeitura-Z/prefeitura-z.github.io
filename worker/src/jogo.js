@@ -2,7 +2,7 @@
 // A conta do jogo é a mesma do site (Discord); nada aqui confia em id enviado pelo navegador.
 // O proprietário vem do segredo OWNER_DISCORD_ID; os outros papéis ficam em role_assignments com auditoria.
 
-import { nivelDe, ITENS } from './regras.js';
+import { nivelDe, ITENS, ORIGEM_BONUS, XP_INICIO_COMPORTA } from './regras.js';
 import { gestaoPersonagem } from './gestao.js';
 import { rotasExpedicao, estadoDoJogador, estadoPublico, darKit, entregarRegistro } from './expedicao.js';
 
@@ -20,7 +20,7 @@ export const APARENCIA = {
   corCabelo: ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'],
   roupa: ['jaqueta', 'moletom', 'colete', 'macacao'],
 };
-export const ORIGENS = ['brigadista', 'mecanico', 'batedor', 'socorrista', 'trabalhador'];
+export const ORIGENS = Object.keys(ORIGEM_BONUS);
 
 // o que cada escolha de conversa pode fazer. "requer" e "marca" são flags do personagem.
 // Serviços ainda demonstrativos respondem demo: true e não mexem em nada.
@@ -42,6 +42,7 @@ export const ACOES_NPC = {
     dica: {},
   },
   bashar: {
+    oficina: { nivel:60, marca:'oficina_aceita' },
     trabalho: { requer: 'kit_recebido', marca: 'contrato_visto' },
     entregar: { requer: 'contrato_visto', especial: 'registro' },
     ativos: { requer: 'contrato_visto', abre: 'rotas' },
@@ -94,14 +95,28 @@ function personagemPublico(c) {
   };
 }
 
+export function prepararXpComporta(env, discordId) {
+  const pendente = "discord_id = ? AND COALESCE(json_extract(flags, '$.comporta_xp_validado'), 0) = 0";
+  return [
+    env.DB.prepare(`INSERT INTO game_comporta_xp_legado (discord_id, xp_total_anterior, xp_excedente, registrado_em)
+      SELECT discord_id, xp, xp - ?, ? FROM characters WHERE ${pendente} AND xp > ?
+      ON CONFLICT(discord_id) DO NOTHING`).bind(XP_INICIO_COMPORTA, agora(), discordId, XP_INICIO_COMPORTA),
+    env.DB.prepare(`UPDATE characters SET nivel = CASE WHEN xp > ? THEN 60 ELSE nivel END,
+      versao = versao + CASE WHEN xp > ? THEN 1 ELSE 0 END,
+      xp = MIN(xp, ?), flags = json_set(flags, '$.comporta_xp_validado', 1)
+      WHERE ${pendente}`).bind(XP_INICIO_COMPORTA, XP_INICIO_COMPORTA, XP_INICIO_COMPORTA, discordId),
+  ];
+}
+
 async function garantirConta(env, u) {
   // uma ida ao banco só: cria se faltar e lê
   const r = await env.DB.batch([
+    ...prepararXpComporta(env, u.discord_id),
     env.DB.prepare('INSERT INTO game_accounts (discord_id, estado, criado) VALUES (?, ?, ?) ON CONFLICT(discord_id) DO NOTHING').bind(u.discord_id, 'ativo', agora()),
     env.DB.prepare('SELECT * FROM game_accounts WHERE discord_id = ?').bind(u.discord_id),
     env.DB.prepare('SELECT * FROM characters WHERE discord_id = ?').bind(u.discord_id),
   ]);
-  return { ...r[1].results[0], personagem: r[2].results[0] || null };
+  return { ...r.at(-2).results[0], personagem: r.at(-1).results[0] || null };
 }
 
 async function ler(req) { try { return await req.json(); } catch { return null; } }
@@ -121,7 +136,7 @@ export async function entrarNaSala(req, env, hmac, igual) {
   const certo = (await hmac(chaveBilhete(env), `ws.${did}.${exp}`)).slice(0, 40);
   if (!igual(assinatura || '', certo)) return new Response('Bilhete inválido.', { status: 401 });
   const c = await env.DB.prepare(
-    "SELECT c.nome, c.aparencia FROM characters c JOIN game_accounts g ON g.discord_id = c.discord_id WHERE c.discord_id = ? AND g.estado = 'ativo'"
+    "SELECT c.nome, c.aparencia, c.origem FROM characters c JOIN game_accounts g ON g.discord_id = c.discord_id WHERE c.discord_id = ? AND g.estado = 'ativo'"
   ).bind(did).first();
   if (!c) return new Response('Sem personagem.', { status: 403 });
   const papel = await papelDe(env, did);
@@ -130,7 +145,7 @@ export async function entrarNaSala(req, env, hmac, igual) {
   const eq = {};
   for (const r of eqs.results) if (ITENS[r.item]) eq[ITENS[r.item].tipo] = r.item;
   const h = new Headers(req.headers);
-  h.set('X-PZ-Jogador', encodeURIComponent(JSON.stringify({ did, n: c.nome, ap: { ...JSON.parse(c.aparencia), eq }, pp: papel === 'jogador' ? undefined : papel })));
+  h.set('X-PZ-Jogador', encodeURIComponent(JSON.stringify({ did, n: c.nome, ap: { ...JSON.parse(c.aparencia), origem:c.origem, eq }, pp: papel === 'jogador' ? undefined : papel })));
   return env.ABRIGO.get(env.ABRIGO.idFromName('uniao-da-margem')).fetch(new Request('https://sala/entrar', { headers: h }));
 }
 
@@ -182,7 +197,7 @@ export async function rotasJogo(req, env, u, pathname, json, erro, hmac) {
     // discord_id é a chave: uma segunda criação (duplo clique, outra aba) não passa
     const r = await env.DB.prepare(
       'INSERT INTO characters (discord_id, nome, aparencia, origem, nivel, xp, flags, versao, criado, atualizado) VALUES (?, ?, ?, ?, 1, 0, ?, 1, ?, ?) ON CONFLICT(discord_id) DO NOTHING'
-    ).bind(u.discord_id, nome, JSON.stringify(aparencia), b.origem, '{}', t, t).run();
+    ).bind(u.discord_id, nome, JSON.stringify(aparencia), b.origem, '{"comporta_xp_validado":1}', t, t).run();
     const c = await env.DB.prepare('SELECT * FROM characters WHERE discord_id = ?').bind(u.discord_id).first();
     if (!r.meta.changes) return json(env, { personagem: personagemPublico(c), jaExistia: true }, 409);
     return json(env, { personagem: personagemPublico(c) }, 201);
@@ -203,6 +218,7 @@ export async function rotasJogo(req, env, u, pathname, json, erro, hmac) {
     const c = await env.DB.prepare('SELECT * FROM characters WHERE discord_id = ?').bind(u.discord_id).first();
     if (!c) return erro(env, 409, 'Crie seu personagem primeiro.');
     const flags = JSON.parse(c.flags || '{}');
+    if (acao.nivel && nivelDe(c.xp).nivel < acao.nivel) return json(env,{ok:false,motivo:'Bashar espera um sobrevivente de nível 60.',flags});
     if (acao.requer && !flags[acao.requer]) return json(env, { ok: false, motivo: MOTIVO_REQUER[acao.requer], flags });
     if (acao.especial === 'registro') {
       if (flags.registro_entregue) return json(env, { ok: true, flags });
@@ -234,7 +250,7 @@ export async function rotasJogo(req, env, u, pathname, json, erro, hmac) {
 
     if (['/game/admin/personagem', '/game/admin/historico'].includes(pathname)) {
       if (!pode.gerirEquipe(papel)) return erro(env, 403, 'Apenas o proprietário pode acessar esta operação.');
-      const resposta = await gestaoPersonagem(req, env, u, pathname, json, erro, ler, personagemPublico);
+      const resposta = await gestaoPersonagem(req, env, u, pathname, json, erro, ler, personagemPublico, prepararXpComporta);
       if (resposta) return resposta;
     }
 

@@ -39,7 +39,7 @@ export async function montarJogo(site = 'http://127.0.0.1:8765') {
     db.prepare('INSERT INTO sessions (token,discord_id,expira) VALUES (?,?,?)').run(tokens[perfil], id, agora + 86400);
     db.prepare('INSERT INTO game_accounts (discord_id,estado,criado) VALUES (?,\'ativo\',?)').run(id, agora);
     db.prepare('INSERT INTO characters (discord_id,nome,aparencia,origem,nivel,xp,flags,versao,criado,atualizado) VALUES (?,?,?,?,?,?,?,1,?,?)')
-      .run(id, nome, JSON.stringify(APARENCIA), perfil === 'ferido' ? 'socorrista' : 'mecanico', xp >= XP_NIVEIS[29] ? 30 : xp ? 18 : 1, xp, JSON.stringify(flags), agora, agora);
+      .run(id, nome, JSON.stringify(APARENCIA), perfil === 'ferido' ? 'socorrista' : 'mecanico', xp >= XP_NIVEIS[29] ? 30 : xp ? 18 : 1, xp, JSON.stringify({ ...flags, comporta_xp_validado: 1 }), agora, agora);
     db.prepare("INSERT INTO game_inventory (discord_id,item,qtd) VALUES (?,'creditos',?)").run(id, creditos);
     for (const item of equip) db.prepare('INSERT INTO game_equipment (id,discord_id,item,condicao,equipado,criado) VALUES (?,?,?,100,1,?)')
       .run(id + ':' + item, id, item, agora);

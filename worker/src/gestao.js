@@ -3,13 +3,13 @@ import { estadoDoJogador, estadoPublico } from './expedicao.js';
 
 const idValido = s => typeof s === 'string' && /^\d{5,25}$/.test(s);
 const numero = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
-const MAX_XP = 1000000000;
+const MAX_XP = XP_NIVEIS.at(-1);
 const MAX_CREDITOS = 1000000000;
 
 export const flagsDaRota = r => [...new Set(['kit_recebido', r.requer].filter(Boolean))];
 const acaoValida = ['xp', 'origem', 'curar', 'creditos', 'equipamento', 'rota', 'suspender', 'reativar'];
 
-export async function gestaoPersonagem(req, env, u, pathname, json, erro, ler, publico) {
+export async function gestaoPersonagem(req, env, u, pathname, json, erro, ler, publico, prepararXp) {
   const params = new URL(req.url).searchParams;
   if (pathname === '/game/admin/historico' && req.method === 'GET') {
     const alvo = params.get('alvo') || '', acao = params.get('acao') || '';
@@ -30,7 +30,8 @@ export async function gestaoPersonagem(req, env, u, pathname, json, erro, ler, p
       "SELECT u.discord_id, u.nome, COALESCE(g.estado,'sem_conta') AS estado FROM users u LEFT JOIN game_accounts g ON u.discord_id = g.discord_id WHERE u.discord_id = ?"
     ).bind(alvo).first();
     if (!conta) return erro(env, 404, 'Conta não encontrada.');
-    const c = await env.DB.prepare('SELECT * FROM characters WHERE discord_id = ?').bind(alvo).first();
+    const itensFicha = await env.DB.batch([...prepararXp(env, alvo), env.DB.prepare('SELECT * FROM characters WHERE discord_id = ?').bind(alvo)]);
+    const c = itensFicha.at(-1).results[0];
     const s = c ? await estadoDoJogador(env, alvo, c) : null;
     return json(env, {
       conta, proprio: alvo === u.discord_id, personagem: publico(c), estado: s ? estadoPublico(s) : null,
@@ -84,6 +85,25 @@ export async function gestaoPersonagem(req, env, u, pathname, json, erro, ler, p
         antes = { xp: c.xp, nivel: nivelDe(c.xp).nivel };
         depois = { xp, nivel: nivelDe(xp).nivel };
         efeitos.push(atualizar('xp = ?, nivel = ?', xp, depois.nivel));
+        const acima = Object.entries(ITENS).filter(([, item]) => item.nivel > depois.nivel).map(([id]) => id);
+        if (acima.length) {
+          const { results: desequipadas } = await env.DB.prepare(
+            `SELECT id, item FROM game_equipment WHERE discord_id = ? AND equipado = 1 AND item IN (${acima.map(() => '?').join(',')})`
+          ).bind(alvo, ...acima).all();
+          cond += ' AND (SELECT COUNT(*) FROM game_equipment WHERE discord_id = ? AND equipado = 1 AND item IN (' + acima.map(() => '?').join(',') + ')) = ?';
+          args.push(alvo, ...acima, desequipadas.length);
+          for (const peca of desequipadas) {
+            cond += ' AND EXISTS (SELECT 1 FROM game_equipment WHERE id = ? AND discord_id = ? AND equipado = 1)';
+            args.push(peca.id, alvo);
+          }
+          if (desequipadas.length) {
+            antes.equipadas = desequipadas;
+            depois.equipadas = [];
+          }
+          efeitos.push(env.DB.prepare(
+            `UPDATE game_equipment SET equipado = 0 WHERE discord_id = ? AND equipado = 1 AND item IN (${acima.map(() => '?').join(',')}) AND ${g.sql}`
+          ).bind(alvo, ...acima, id));
+        }
         break;
       }
       case 'origem':
@@ -106,7 +126,7 @@ export async function gestaoPersonagem(req, env, u, pathname, json, erro, ler, p
         break;
       }
       case 'equipamento': {
-        if (!Object.hasOwn(ITENS, b.item) || !EQUIPAVEIS.includes(ITENS[b.item].tipo) || !numero(b.qtd, 1, 10) || !numero(b.condicao, 0, 100))
+        if (!Object.hasOwn(ITENS, b.item) || ITENS[b.item].nivel >= 60 || !EQUIPAVEIS.includes(ITENS[b.item].tipo) || !numero(b.qtd, 1, 10) || !numero(b.condicao, 0, 100))
           return erro(env, 400, 'Escolha equipamento, quantidade de 1 a 10 e condição de 0% a 100%.');
         const pecas = Array.from({ length: b.qtd }, () => ({ id: crypto.randomUUID(), item: b.item, condicao: b.condicao, equipado: false }));
         antes = { pecas: [] }; depois = { pecas };

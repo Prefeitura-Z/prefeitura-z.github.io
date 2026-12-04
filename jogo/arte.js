@@ -1156,7 +1156,16 @@ const NPC_AP = {
   pescador: { corpo: 'b', pele: 'p4', cabelo: 'curto', corCabelo: 'c5', roupa: 'pescador', bone: true, barba: true },
 };
 // infectados da rua. "escala" aumenta o desenho inteiro (o chefe é maior)
+const infectadoTurno = (roupa, pele, escala, extras={}) => [{ roupa, pele, escala, corpo:'b', cabelo:'raspado', corCabelo:'c4', zumbi:true, ...extras }];
 const INIMIGO_AP = {
+  vigia_turno:infectadoTurno('guarda','z2',1.04,{bone:true}), elite_turno:infectadoTurno('blindado','z1',1.28,{bandana:true}),
+  patrulha_oficinas:infectadoTurno('wolf','z2',1.12,{bandana:true}), patrulha_aqueduto:infectadoTurno('afogado','z3',1.15),
+  patrulha_ferrugem:infectadoTurno('ferroviario','z1',1.12,{bone:true}), patrulha_transmissao:infectadoTurno('vigia','z2',1.14,{oculos:true}),
+  prensador:infectadoTurno('blindado','z1',1.65,{machado:true,bandana:true,origem:'caldeireiro'}),
+  encharcado:infectadoTurno('costureiro','z3',1.55,{cabelo:'longo',capuz:true}),
+  sinaleiro:infectadoTurno('maquinista','z2',1.52,{bone:true,origem:'ferroviario'}),
+  operador:infectadoTurno('vigia','z1',1.6,{oculos:true,origem:'eletricista'}),
+  ultima_transmissao:infectadoTurno('zelador','z3',1.75,{fone:true,machado:true,eq:{protecao:'arnes_retorno'}}),
   sentinela_ruido: [{ corpo: 'a', pele: 'z3', cabelo: 'moicano', corCabelo: 'c1', roupa: 'sentinela', zumbi: true }],
   blindado_patio: [{ corpo: 'b', pele: 'z1', cabelo: 'raspado', corCabelo: 'c1', roupa: 'blindado', bone: true, zumbi: true, escala: 1.24 }],
   vigia_rede: [{ corpo: 'b', pele: 'z2', cabelo: 'raspado', corCabelo: 'c5', roupa: 'vigia', bone: true, machado: true, zumbi: true, escala: 1.58 }],
@@ -1188,6 +1197,16 @@ const INIMIGO_AP = {
 
 // o que cada equipamento muda no desenho do boneco (ap.eq = { arma, protecao, mochila, ferramenta })
 const EQUIP_VIS = {
+  mochila_encerada:{bolsa:'#777451',alca:'#544d33',rolo:'#a08e61',grande:true},
+  bolsa_estanque:{bolsa:'#47746a',alca:'#384b43',armacao:'#8ca490',grande:true},
+  bolsa_desvio:{bolsa:'#865d41',alca:'#41382e',armacao:'#b29768'},
+  bolsa_isoladores:{bolsa:'#525e70',alca:'#594c47',armacao:'#b7a98b',grande:true},
+  alavanca_prensa:{haste:'#997d64',fita:'#59463e',forma:'barra',comp:1.12},
+  gancho_valvula:{haste:'#66918e',fita:'#506059',forma:'barra',comp:1.35},
+  bastao_contrapesado:{haste:'#615c50',fita:'#535b62',cabeca:'#ae9771',forma:'cano',comp:1.3},
+  haste_seccionadora:{haste:'#8d7650',fita:'#6b5648',bico:'#cfddcb',forma:'lanca',comp:1.48},
+  colete_chapa:{colete:'#92755a'},capuz_drenagem:{colete:'#567d75',capuz:'#648e83'},
+  peitoral_trilhos:{colete:'#786d5c'},colete_aterrado:{colete:'#656e79'},arnes_retorno:{colete:'#617578',tiras:true},
   faca_cabos: { haste: '#a5bbbc', forma: 'lanca', fita: '#483933', comp: 0.7 },
   malho_isolado: { haste: '#a58768', cabeca: '#d9a263', forma: 'cano', fita: '#3a3a2d', comp: 1.3 },
   lamina_comporta: { haste: '#698786', bico: '#c8e8eb', forma: 'lanca', fita: '#353e55', comp: 1.35 },
@@ -1273,12 +1292,19 @@ function quadroPessoa(ap, dir, estado, f) {
   if (ap.roupa === 'jaqueta' && frente) { px(cx - 1 + lado, ty + 1, 1, 19, R.detalhe); px(tx + 2, ty, 4, 3, tom(R.torso, 1.12)); }
   if (R.capuz && frente) { px(tx + 3, ty + 12, tw - 6, 5, R.detalhe); }
   if (ap.roupa === 'prefeito' && frente) { px(cx - 1, ty, 2, 9, '#6a3a2a'); }
+  if (ap.origem === 'caldeireiro') { px(tx+3,ty+6,tw-6,17,'#957257'); px(tx+1,ty,5,4,'#a79b7b'); }
+  if (ap.origem === 'eletricista') { px(tx+tw-3,ty+12,5,9,'#a08051'); px(tx+2,ty+1,tw-4,2,'#ccb473'); }
+  if (ap.origem === 'ferroviario') { px(tx+2,ty-1,tw-4,3,'#b29471'); px(tx+2,ty+16,3,6,'#45453a'); px(tx+2,ty+18,3,2,'#e8c284'); }
+  if (ap.origem === 'almoxarife') { for(const dx of [0,tw-4]) {px(tx+dx,ty+13,5,7,'#8a8057'); px(tx+dx+1,ty+15,2,1,'#d7c49b');} }
+  if (ap.ferido) px(tx,ty+3,3,4,'#b9a188');
   // proteção por cima da roupa
   if (vProt && vProt.colete) {
     px(tx, ty, tw, 17, vProt.colete); px(tx + tw - 4, ty, 4, 17, tom(vProt.colete, 0.8));
     px(tx, ty + 8, tw, 1, tom(vProt.colete, 0.7));
     if (frente) { px(cx - 1, ty, 2, 17, tom(vProt.colete, 0.65)); px(tx + 2, ty + 11, 4, 4, tom(vProt.colete, 0.75)); }
   }
+  if (vProt?.tiras) { for(let y=0;y<14;y++){const x=Math.floor(y*(tw-3)/14); px(tx+x,ty+y,2,1,'#c6ad80');px(tx+tw-x-3,ty+y,2,1,'#8c745c');} }
+  if (vProt?.capuz) { px(cx-6,ty-4,12,4,vProt.capuz); px(cx-6,ty-6,3,6,vProt.capuz); }
   if (vProt && vProt.reforco) { px(tx, ty, 4, 3, vProt.reforco); px(tx + tw - 4, ty, 4, 3, tom(vProt.reforco, 0.8)); if (!frente) px(tx + 3, ty + 4, tw - 6, 2, vProt.reforco); }
   if (vMoch && frente) { px(tx + 2, ty, 2, 13, vMoch.alca); px(tx + tw - 4, ty, 2, 13, vMoch.alca); }
   px(tx, ty + 19, tw, 2, tom(R.calca, 0.7)); // cinto
@@ -1287,6 +1313,7 @@ function quadroPessoa(ap, dir, estado, f) {
   if (vMoch && !frente) {
     const mw = vMoch.grande ? tw - 2 : tw - 4, mh = vMoch.grande ? 18 : 14, mx = cx - mw / 2;
     px(mx, ty + 1, mw, mh, vMoch.bolsa); px(mx + mw - 3, ty + 1, 3, mh, tom(vMoch.bolsa, 0.8));
+    if(vMoch.rolo) {px(mx-2,ty+mh,mw+4,5,vMoch.rolo);px(mx+2,ty+mh,2,5,vMoch.alca);px(mx+mw-4,ty+mh,2,5,vMoch.alca);}
     px(mx + 2, ty + mh - 5, mw - 4, 1, tom(vMoch.bolsa, 0.65)); px(mx + 1, ty + 1, mw - 2, 2, tom(vMoch.bolsa, 1.15));
     if (vMoch.armacao) { px(mx, ty + 1, 1, mh, vMoch.armacao); px(mx + mw - 1, ty + 1, 1, mh, vMoch.armacao); }
   }

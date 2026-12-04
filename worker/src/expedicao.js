@@ -2,8 +2,9 @@
 // Regra geral: o navegador pede, o servidor decide. Toda mudança de recurso sai num lote (transação) do D1
 // que só vale se a condição ainda for verdadeira dentro do próprio lote, e um clique repetido não conta duas vezes.
 import { CAIXAS, CAIXAS_POR_DIA, CAIXA_EXPIRA_DIAS, ITENS, EQUIPAVEIS, KIT_INICIAL, KIT_SUPRIMENTOS, LOJA, RECEITAS, ROTAS, VERSAO, reparoPorPonto, FERIMENTO_SEG, valorRevenda,
-  RONDA, kitsDaRonda, atributos, nivelDe, XP_NIVEIS, ORIGEM_BONUS, caminhoRetorno, simular, simularRonda, rondaAte, resultadoAte, desgaste, catalogo } from './regras.js';
+  xpDeRota, XP_INICIO_COMPORTA, RONDA, kitsDaRonda, atributos, nivelDe, XP_NIVEIS, ORIGEM_BONUS, caminhoRetorno, simular, simularRonda, rondaAte, resultadoAte, desgaste, catalogo } from './regras.js';
 
+import { bloqueioComporta } from './comporta.js';
 const seg = () => Math.floor(Date.now() / 1000);
 const novoId = () => [...crypto.getRandomValues(new Uint8Array(10))].map(x => x.toString(16).padStart(2, '0')).join('');
 const ATIVA = "status IN ('andamento', 'premiando')";
@@ -53,9 +54,11 @@ function expedicaoPublica(e, attrs, flags) {
     let i = cs.findIndex(c => t < c.t0 + c.dur);
     if (i < 0) i = cs.length - 1;
     const c = cs[i], ate = rondaAte(sim, t);
+    ate.xp = xpDeRota(attrs.xpTotal, ate.xp, e.regras >= 10 && ROTAS[e.rota]?.comporta);
     const novo = sim.porKit > 0;   // rondas abertas antes do farm sem volta ao portão seguem do jeito antigo
-    const volta = simular(e.rota, c.attrs, c.semente, { flags, temRegistro: true, vidaInicial: c.vidaInicial, origem: novo ? c.de : null, semVolta: novo, inverso: !!c.inv, ronda: e.regras >= 9 });
+    const volta = simular(e.rota, c.attrs, c.semente, { dificuldade:sim.dificuldade, flags, temRegistro: true, vidaInicial: c.vidaInicial, origem: novo ? c.de : null, semVolta: novo, inverso: !!c.inv, ronda: e.regras >= 9 });
     let log = volta.log, dur = c.dur;
+    if (e.regras < 10) log = limitarXpLegado(log, attrs.xpTotal);
     if (novo && i === cs.length - 1 && sim.retorno > 0 && sim.de) {
       // última volta: depois da revista ele pega o caminho do portão
       log = log.filter(x => x.e !== 'fim');
@@ -63,12 +66,16 @@ function expedicaoPublica(e, attrs, flags) {
       dur += sim.retorno;
     }
     return {
-      id: e.id, rota: e.rota, tipo: 'ronda', inicio: e.inicio + c.t0 * 1000, fim: e.inicio + (c.t0 + dur) * 1000,
+      id: e.id, dificuldade: sim.dificuldade, rota: e.rota, tipo: 'ronda', inicio: e.inicio + c.t0 * 1000, fim: e.inicio + (c.t0 + dur) * 1000,
       log, vidaMax: c.attrs.vidaMax, vidaInicial: c.vidaInicial, capacidade: c.attrs.capacidade,
       ronda: { volta: i + 1, voltas: cs.length, ultima: i === cs.length - 1, inicio: e.inicio, fim: e.fim, feitas: ate.feitos, xp: ate.xp, creditos: ate.creditos, itens: ate.itens, parada: sim.parada, vidaMin: sim.vidaMin },
     };
   }
-  return { id: e.id, rota: e.rota, inicio: e.inicio, fim: e.fim, log: sim.log, vidaMax: sim.final.vidaMax, capacidade: sim.capacidade ?? attrs.capacidade };
+  return { id: e.id, dificuldade: sim.dificuldade, rota: e.rota, inicio: e.inicio, fim: e.fim, log: e.regras < 10 ? limitarXpLegado(sim.log, attrs.xpTotal) : sim.log, vidaMax: sim.final.vidaMax, capacidade: sim.capacidade ?? attrs.capacidade };
+}
+
+function limitarXpLegado(log, xp) {
+  return log.map(e => e.e === 'saque' ? { ...e, xp: xpDeRota(xp, e.xp, false) } : e);
 }
 
 // o que vai pro navegador
@@ -138,9 +145,10 @@ async function fecharRonda(env, did, c, e, sim, recuo, agoraMs, responder) {
   const acabou = agoraMs >= e.fim;
   if (!acabou && !recuo) return responder({ erro: 'Você ainda não voltou.' }, 409);
   const t = seg(), ate = rondaAte(sim, (agoraMs - e.inicio) / 1000), rota = ROTAS[e.rota];
+  ate.xp = xpDeRota(c.xp, ate.xp, e.regras >= 10 && rota?.comporta);
   const porKit = sim.porKit || 1, kits = sim.semKit ? 0 : kitsDaRonda(ate.iniciados, porKit), devolver = sim.semKit ? 0 : kitsDaRonda(sim.ciclos.length, porKit) - kits;
   const relatorio = {
-    id: e.id, rota: e.rota, nomeRota: rota ? rota.nome : e.rota, tipo: 'ronda', motivo: acabou ? sim.parada : 'chamado',
+    id: e.id, dificuldade: sim.dificuldade, rota: e.rota, nomeRota: rota ? rota.nome : e.rota, tipo: 'ronda', motivo: acabou ? sim.parada : 'chamado',
     fora: Math.round((agoraMs - e.inicio) / 1000), voltas: ate.feitos, voltasPrevistas: sim.ciclos.length, kits, kitsDevolvidos: devolver,
     paradas: ate.paradas, xp: ate.xp, itens: ate.itens, creditos: ate.creditos, sinais: ate.sinais, equip: null, perdidos: {}, desgaste: ate.gasto,
     ferido: ate.derrota, bonus: false, nivelAntes: nivelDe(c.xp).nivel, nivelDepois: nivelDe(c.xp + ate.xp).nivel,
@@ -194,8 +202,11 @@ export async function entregarRegistro(env, did) {
   return comRecibo(env, did, 'missao', 'registro', PREMIO_REGISTRO, todas(tem(did, 'registro_rota', 1), semExpedicao(did)), g => [
     menos(env, did, 'registro_rota', 1, g),
     mais(env, did, 'creditos', PREMIO_REGISTRO.creditos, g),
-    env.DB.prepare(`UPDATE characters SET xp = xp + ?, nivel = (SELECT COUNT(*) FROM json_each(?) WHERE value <= xp + ?), flags = json_set(flags, '$.registro_entregue', ?), versao = versao + 1, atualizado = ? WHERE discord_id = ? AND ${g.sql}`)
-      .bind(PREMIO_REGISTRO.xp, JSON.stringify(XP_NIVEIS), PREMIO_REGISTRO.xp, seg(), seg(), did, g.bind),
+    env.DB.prepare(`UPDATE characters SET
+      xp = MAX(xp, MIN(?, xp + ?)),
+      nivel = (SELECT COUNT(*) FROM json_each(?) WHERE value <= MAX(xp, MIN(?, xp + ?))),
+      flags = json_set(flags, '$.registro_entregue', ?), versao = versao + 1, atualizado = ? WHERE discord_id = ? AND ${g.sql}`)
+      .bind(XP_INICIO_COMPORTA, PREMIO_REGISTRO.xp, JSON.stringify(XP_NIVEIS), XP_INICIO_COMPORTA, PREMIO_REGISTRO.xp, seg(), seg(), did, g.bind),
   ]);
 }
 
@@ -255,18 +266,21 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
     if (!rota) return erro(env, 400, 'Essa rota não existe.');
     const s = await estadoDoJogador(env, did, c);
     if (s.expedicao) return responder({ erro: 'Você já está numa expedição.' }, 409);
+    const dificuldade = rota.comporta ? b.dificuldade ?? 'incursao' : undefined;
+    const bloqueio = bloqueioComporta(b.rota,rota,dificuldade,s.flags,false);
+    if (bloqueio) return erro(env,400,bloqueio);
     if (!s.flags.kit_recebido) return erro(env, 400, 'Pegue seu kit com o Wolf antes de sair.');
     if (rota.requer && !s.flags[rota.requer]) return erro(env, 400, 'Essa rota ainda não está liberada pra você.');
     if (rota.nivel > s.attrs.nivel) return erro(env, 400, 'Esta rota exige nível ' + rota.nivel + '.');
     if (rota.custo > (s.itens.suprimento || 0)) return erro(env, 400, 'Falta kit de campo. O Wolf vende e também dá pra fabricar na bancada dele.');
     const semente = crypto.getRandomValues(new Uint32Array(1))[0];
-    const sim = simular(b.rota, s.attrs, semente, { flags: s.flags, temRegistro: (s.itens.registro_rota || 0) > 0 || !!s.flags.registro_entregue });
+    const sim = simular(b.rota, s.attrs, semente, { dificuldade, flags: s.flags, temRegistro: (s.itens.registro_rota || 0) > 0 || !!s.flags.registro_entregue });
     const id = novoId(), inicio = Date.now(), fim = inicio + sim.duracao * 1000;
     const guardado = {
-      log: sim.log, salvos: sim.salvos, final: sim.final, capacidade: s.attrs.capacidade, desgaste: { arma: 1, protecao: 1, mochila: 1, ferramenta: 1 },
+      dificuldade, log: sim.log, salvos: sim.salvos, final: sim.final, capacidade: s.attrs.capacidade, desgaste: { arma: 1, protecao: 1, mochila: 1, ferramenta: 1 },
       mult: s.attrs.desgaste, equip: Object.fromEntries(Object.entries(s.equipados).map(([k, e]) => [k, e.id])),
       primeiraRota: !!rota.marca && !s.flags[rota.marca],
-      ...(rota.bonusXp ? { bonusRota: { ...BONUS_PRIMEIRA_ROTA, xp: rota.bonusXp } } : {}),
+      ...(rota.bonusXp ? { bonusRota: { ...BONUS_PRIMEIRA_ROTA, xp: xpDeRota(c.xp+sim.final.xp,rota.bonusXp,rota.comporta) } } : {}),
     };
     const cond = condicaoSaida(did, s, rota.custo);
     const lote = [env.DB.prepare(
@@ -296,15 +310,18 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
     if (!pedidos) return erro(env, 400, 'Quantidade de voltas inválida.');
     const s = await estadoDoJogador(env, did, c);
     if (s.expedicao) return responder({ erro: 'Você já está na rua.' }, 409);
+    const dificuldade = rota.comporta ? b.dificuldade ?? 'incursao' : undefined;
+    const bloqueio = bloqueioComporta(b.rota,rota,dificuldade,s.flags,true);
+    if (bloqueio) return erro(env,400,bloqueio);
     if (rota.nivel > s.attrs.nivel) return erro(env, 400, 'Esta rota exige nível ' + rota.nivel + '.');
     if (!s.flags.kit_recebido || (rota.requer && !s.flags[rota.requer]) || !rota.repete || !s.flags[rota.repete]) return erro(env, 400, 'Faça essa rota uma vez acompanhando antes de deixar o personagem farmando nela.');
     if (s.ferido) return erro(env, 400, 'Ferido não sai pra ronda longa. Use um curativo ou espere passar.');
     if (rota.custo > 0 && (s.itens.suprimento || 0) < 1) return erro(env, 400, 'Falta kit de campo pra deixar farmando nessa rota. O Wolf vende e a bancada dele faz.');
     const semente = crypto.getRandomValues(new Uint32Array(1))[0];
-    const ronda = simularRonda(b.rota, { xp: c.xp, origem: c.origem, equipados: s.equipados, flags: s.flags, suprimentos: s.itens.suprimento || 0 }, semente, { ciclos: pedidos, vidaMin });
+    const ronda = simularRonda(b.rota, { xp: c.xp, origem: c.origem, equipados: s.equipados, flags: s.flags, suprimentos: s.itens.suprimento || 0 }, semente, { ciclos: pedidos, vidaMin, dificuldade });
     if (!ronda.ciclos.length) return erro(env, 400, 'Seu equipamento está gasto demais pra sair. Passe no Wolf.');
     const n = ronda.kits, id = novoId(), inicio = Date.now(), fim = inicio + ronda.duracao * 1000;
-    const guardado = { tipo: 'ronda', ciclos: ronda.ciclos, parada: ronda.parada, vidaMin, pedidos, porKit: RONDA.voltasPorKit, semKit: ronda.semKit, retorno: ronda.retorno, de: ronda.de,
+    const guardado = { tipo: 'ronda', dificuldade, ciclos: ronda.ciclos, parada: ronda.parada, vidaMin, pedidos, porKit: ronda.porKit, semKit: ronda.semKit, retorno: ronda.retorno, de: ronda.de,
       equip: Object.fromEntries(Object.entries(s.equipados).map(([k, e]) => [k, e.id])) };
     const cond = condicaoSaida(did, s, n);
     // os kits de todas as voltas previstas saem agora; chamar de volta antes devolve os das voltas que nem começaram
@@ -342,12 +359,13 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
     const bonus = final.motivo === 'concluida' && sim.primeiraRota ? sim.bonusRota || BONUS_PRIMEIRA_ROTA : null;
     const gasto = desgaste(final, { desgaste: sim.mult || 1 });
     const relatorio = {
-      id: e.id, rota: e.rota, nomeRota: rota ? rota.nome : e.rota, motivo: final.motivo,
+      id: e.id, dificuldade: sim.dificuldade, rota: e.rota, nomeRota: rota ? rota.nome : e.rota, motivo: final.motivo,
       fora: Math.round((agoraMs - e.inicio) / 1000), trabalhou: Math.min(final.duracao, Math.round((agoraMs - e.inicio) / 1000)),
       paradas: final.paradas, totalParadas: final.totalParadas, xp: final.xp + (bonus ? bonus.xp : 0), itens: final.itens,
       creditos: (final.creditos || 0) + (bonus ? bonus.creditos : 0), sinais: final.sinais || [], equip: final.equip || null, perdidos: final.perdidos || {}, desgaste: gasto,
       ferido: final.motivo === 'derrota', bonus: !!bonus, nivelAntes: nivelDe(c.xp).nivel,
     };
+    relatorio.xp = xpDeRota(c.xp, relatorio.xp, e.regras >= 10 && rota?.comporta);
     relatorio.nivelDepois = nivelDe(c.xp + relatorio.xp).nivel;
 
     const g = { sql: "EXISTS (SELECT 1 FROM game_expeditions WHERE id = ? AND status = 'premiando')", bind: e.id };
@@ -363,7 +381,7 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
       ).bind(...(recuo ? [e.id, did] : [e.id, did, agoraMs])),
       ...Object.entries(final.itens || {}).filter(([k, q]) => ITENS[k] && q > 0).map(([k, q]) => mais(env, did, k, q, g)),
       ...(relatorio.creditos ? [mais(env, did, 'creditos', relatorio.creditos, g)] : []),
-      ...(final.equip && ITENS[final.equip] ? [env.DB.prepare(
+      ...(final.equip && ITENS[final.equip] && !(ITENS[final.equip].nivel >= 60) ? [env.DB.prepare(
         `INSERT OR IGNORE INTO game_equipment (id, discord_id, item, condicao, equipado, criado) SELECT ?, ?, ?, 100, 0, ? WHERE ${g.sql}`
       ).bind(`exp:${e.id}`, did, final.equip, t, g.bind)] : []),
       ...Object.entries(sim.equip || {}).filter(([k]) => gasto[k] > 0).map(([k, idEq]) => env.DB.prepare(
@@ -392,10 +410,13 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
     const tipo = ITENS[alvo.item].tipo;
     const doTipo = Object.keys(ITENS).filter(k => ITENS[k].tipo === tipo);
     const tirar = b?.tirar === true;
+    const nivelItem = ITENS[alvo.item].nivel || 1;
+    if (!tirar && nivelItem > nivelDe(c.xp).nivel) return erro(env, 400, 'Nível insuficiente para equipar esta peça.');
     const r = await env.DB.prepare(
       `UPDATE game_equipment SET equipado = CASE WHEN id = ? AND ? = 0 THEN 1 ELSE 0 END
-       WHERE discord_id = ? AND EXISTS (SELECT 1 FROM game_accounts WHERE discord_id = ? AND estado = 'ativo') AND item IN (${doTipo.map(() => '?').join(',')}) AND ${semExpedicao(did).sql}`
-    ).bind(alvo.id, tirar ? 1 : 0, did, did, ...doTipo, did).run();
+       WHERE discord_id = ? AND EXISTS (SELECT 1 FROM game_accounts WHERE discord_id = ? AND estado = 'ativo') AND item IN (${doTipo.map(() => '?').join(',')}) AND ${semExpedicao(did).sql}
+       AND (? = 1 OR EXISTS (SELECT 1 FROM characters WHERE discord_id = ? AND xp >= ?))`
+    ).bind(alvo.id, tirar ? 1 : 0, did, did, ...doTipo, did, tirar ? 1 : 0, did, XP_NIVEIS[nivelItem - 1]).run();
     if (!r.meta.changes) return responder({ erro: 'Não dá pra trocar equipamento no meio de uma expedição.' }, 409);
     return responder({ ok: true });
   }
@@ -439,7 +460,7 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
       const def = LOJA.includes(b.item) ? ITENS[b.item] : null;
       const equip = def && EQUIPAVEIS.includes(def.tipo);
       const q = equip ? 1 : inteiro(b.qtd, 1, 99);
-      if (!def || !q) return erro(env, 400, 'O Wolf não vende isso.');
+      if (!def || !q || (equip && def.nivel >= 60)) return erro(env, 400, 'O Wolf não vende isso.');
       const total = def.compra * q;
       falha = def.requer && !flags[def.requer] ? 'Conclua o contrato de desbloqueio.' : 'Faltam créditos ou você está fora do abrigo.';
       res = await comRecibo(env, did, 'comprar', b.chave, { item: b.item, qtd: q, total }, todas(tem(did, 'creditos', total), livre, ...(def.requer ? [possuiFlag(did, def.requer)] : [])), g => [
@@ -452,7 +473,7 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
       if (!rec || !q) return erro(env, 400, 'Essa receita não existe.');
       falha = rec.requer && !flags[rec.requer] ? 'Conclua o contrato de desbloqueio.' : 'Falta material ou você está fora do abrigo.';
       res = await comRecibo(env, did, 'fabricar', b.chave, { receita: b.receita, qtd: q },
-        todas(...Object.entries(rec.gasta).map(([k, n]) => tem(did, k, n * q)), livre, ...(rec.requer ? [possuiFlag(did, rec.requer)] : [])), g => [
+        todas(...(rec.nivel ? [{sql:'EXISTS (SELECT 1 FROM characters WHERE discord_id=? AND xp>=?)',binds:[did,XP_NIVEIS[rec.nivel-1]]}] : []), ...Object.entries(rec.gasta).map(([k, n]) => tem(did, k, n * q)), livre, ...(rec.requer ? [possuiFlag(did, rec.requer)] : [])), g => [
           ...Object.entries(rec.gasta).map(([k, n]) => menos(env, did, k, n * q, g)),
           ...(rec.equip
             ? [env.DB.prepare(`INSERT OR IGNORE INTO game_equipment (id, discord_id, item, condicao, equipado, criado) SELECT ?, ?, ?, 100, 0, ? WHERE ${g.sql}`)
@@ -464,10 +485,12 @@ export async function rotasExpedicao(req, env, u, pathname, json, erro, ler, per
       if (!eq) return erro(env, 404, 'Você não tem esse equipamento.');
       if (eq.condicao >= 100) return responder({ ok: true, repetido: true });
       const custo = Math.ceil((100 - eq.condicao) * reparoPorPonto(eq.item));
-      falha = 'Faltam créditos pro reparo.';
+      const materialReparo = ITENS[eq.item]?.reparo;
+      falha = materialReparo ? 'Confira créditos e uma unidade de '+ ITENS[materialReparo].nome +'.' : 'Faltam créditos pro reparo.';
       // a condição lida entra na trava: se mudou no meio, o preço seria outro e o pedido é recusado
       const mesma = { sql: 'EXISTS (SELECT 1 FROM game_equipment WHERE id = ? AND discord_id = ? AND condicao = ?)', binds: [eq.id, did, eq.condicao] };
-      res = await comRecibo(env, did, 'reparar', b.chave, { id: eq.id, custo }, todas(tem(did, 'creditos', custo), mesma, livre), g => [
+      res = await comRecibo(env, did, 'reparar', b.chave, { id: eq.id, custo }, todas(tem(did, 'creditos', custo), ...(materialReparo ? [tem(did,materialReparo,1)] : []), mesma, livre), g => [
+        ...(materialReparo ? [menos(env,did,materialReparo,1,g)] : []),
         menos(env, did, 'creditos', custo, g),
         env.DB.prepare(`UPDATE game_equipment SET condicao = 100 WHERE id = ? AND discord_id = ? AND ${g.sql}`).bind(eq.id, did, g.bind),
       ]);

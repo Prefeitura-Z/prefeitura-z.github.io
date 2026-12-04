@@ -260,3 +260,28 @@ h1, h2, h3 { margin: 0; font-weight: 400; }
   .ficha-mochila { grid-template-columns: 58px minmax(0, 1fr); gap: 9px; }
   .ficha-mochila canvas { width: 58px; height: 87px; }
 }
+
+#rotas { width:min(780px,calc(100% - 20px)); background:#1c211f; }
+.op-campos { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:end; margin:12px 0; }
+.op-campos label { display:grid; gap:4px; min-width:0; color:#c5c4b0; }
+.op-campos select { width:100%; padding:8px; min-height:42px; min-width:0; font:inherit; background:#292f29; color:inherit; border:1px solid var(--linha); border-radius:5px; }
+#op-cenario svg,#op-mapa svg { display:block; width:100%; height:auto; max-height:220px; background:#212923; }
+.op-regioes { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:6px; padding:8px 0; }
+.op-regioes button { text-align:left; }
+.op-regioes small { display:block; color:var(--fraco); }
+.op-difs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; }
+.op-difs [aria-pressed=true],.op-regioes [aria-pressed=true],.op-receita [aria-pressed=true] { color:#f7eccf; border-color:#c1ac75; background:#444b38; }
+.op-link { background:none; color:#efd195; border:0; text-decoration:underline; padding:6px; cursor:pointer; }
+.lista .op-receita { display:block; padding:12px; border-left:3px solid #a78052; }
+.op-receita header { display:flex; gap:10px; align-items:center; }
+.op-icone { width:42px; flex-shrink:0; } .op-icone svg { width:100%; height:auto; }
+.op-receita summary { cursor:pointer; color:#e4c88f; }
+.op-insumos { margin:10px 0; } .op-insumos div { border-bottom:1px solid var(--linha); padding:3px 0; }
+@media(max-width:580px) {
+  .op-campos { grid-template-columns:minmax(0,1fr); gap:5px; }
+  .op-campos .botao { justify-self:start; }
+  .op-campos select { font-size:16px; }
+  .op-difs button { flex:1; padding:7px; }
+  #op-cenario svg { max-height:125px; }
+  #rotas .rotas-lista > li { flex-wrap:wrap; }
+}

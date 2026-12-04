@@ -46,7 +46,7 @@ const api = window.PZ_DEMO ? PZ.demoApi() : {
   operar(body) { return this.chamar('/game/admin/personagem', { method: 'POST', body }); },
   historico(filtros) { return this.chamar('/game/admin/historico?' + new URLSearchParams(filtros)); },
   catalogo() { return this.chamar('/game/catalogo'); },
-  iniciar(rota) { return this.chamar('/game/expedicao/iniciar', { method: 'POST', body: { rota } }); },
+  iniciar(rota,dificuldade) { return this.chamar('/game/expedicao/iniciar', { method: 'POST', body: { rota,dificuldade } }); },
   ronda(b) { return this.chamar('/game/expedicao/ronda', { method: 'POST', body: b }); },
   concluir(id) { return this.chamar('/game/expedicao/concluir', { method: 'POST', body: { id } }); },
   recuar(id) { return this.chamar('/game/expedicao/recuar', { method: 'POST', body: { id } }); },
@@ -104,6 +104,8 @@ const OPCOES = {
 };
 const ORIGENS = [
   ['brigadista', 'Brigadista', 'Segurança e suporte'], ['mecanico', 'Mecânico', 'Equipamento e recursos'],
+  ['caldeireiro','Caldeireiro','Proteção contra impacto nas oficinas'], ['eletricista','Eletricista de rede','Pulsos da torre'],
+  ['ferroviario','Ferroviário','Combate em grupo nos trilhos'], ['almoxarife','Almoxarife','Rondas longas nas rotas pagas'],
   ['batedor', 'Batedor', 'Rotas e mobilidade'], ['socorrista', 'Socorrista', 'Curativos e assistência'], ['trabalhador', 'Trabalhador', 'Produção e construção'],
 ];
 const sorteio = arr => arr[Math.floor(Math.random() * arr.length)][0];
@@ -140,7 +142,7 @@ function desenharPrevia(t) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
   g.imageSmoothingEnabled = false;
   const esc4 = Math.max(2, Math.floor(Math.min(w / A.QW, h / A.QH) * 0.9)) * dpr;
-  const f = A.folha(ap), dir = A.DIRS[[0, 1, 3, 2][previaDir]];
+  const f = A.folha({ ...ap, origem }), dir = A.DIRS[[0, 1, 3, 2][previaDir]];
   const fs = f[dir].anda, q = fs[Math.floor(t / 110) % fs.length];
   const x = (c.width - A.QW * esc4) / 2, y = c.height - A.QH * esc4 - 6 * dpr;
   g.fillStyle = '#00000040'; g.beginPath(); g.ellipse(c.width / 2, y + A.PY * esc4, 12 * esc4, 5 * esc4, 0, 0, 7); g.fill();
@@ -178,7 +180,7 @@ function atualizarFicha() {
 function aparenciaAtual() {
   const eq = {};
   for (const q of estado?.estado?.equipamento || []) if (q.equipado && item(q.item)) eq[item(q.item).tipo] = q.item;
-  return { ...estado.personagem.aparencia, eq };
+  return { ...estado.personagem.aparencia, origem:estado.personagem.origem, ferido:!!estado.estado?.ferido, eq };
 }
 function absorver(r) {
   if (!r || !estado) return;
@@ -372,27 +374,76 @@ const FALTA = { contrato_visto: 'Peça um contrato ao Bashar.', rota1_concluida:
   plataforma_concluida: 'Conclua a Plataforma Norte primeiro.', manobras_concluida: 'Conclua o Pátio de Manobras primeiro.',
   maquinista_vencido: 'Vença o Maquinista na Feira da Estação primeiro.', cais1_concluida: 'Conclua o Portão do Cais primeiro.', cais2_concluida: 'Conclua a Pilha de Contêineres primeiro.',
   cais3_concluida: 'Conclua o Pátio do Frigorífico primeiro.', cais4_concluida: 'Conclua o Píer dos Pescadores primeiro.' };
-function abrirRotas() {
+let ilustracoes;
+import('./comporta-arte.js?v=comporta-10').then(m => { ilustracoes=m; if(painelAberto==='rotas') abrirRotas(); }).catch(()=>{});
+function opSalva() {
+  ajustes.operacoes ||= {};
+  return ajustes.operacoes['p:'+estado.personagem.nome+':'+estado.personagem.criado] ||= {};
+}
+function nomeDif(d) { return catalogo?.dificuldades?.[d]?.nome || ''; }
+function daMateria(material) {
+  return Object.entries(catalogo.rotas).find(([,r])=>[r.material,r.raro,r.excepcional].includes(material));
+}
+function abrirRotas(escolha) {
   const f = estado.personagem.flags || {}, e = estado.estado;
   $('rotas-voce').innerHTML = linhaVoce() + (e.ferido ? `<span class="ferido">${esc(textoFerido())}</span>` : '');
   // agrupadas por área: a área seguinte aparece trancada com o que falta pra abrir
   const areas = catalogo.areas || { entrada: { nome: 'Quarteirão da Entrada' } };
+  const sel = opSalva(), p = estado.personagem;
+  if (typeof escolha === 'string' && catalogo.rotas[escolha]) { sel.rota=escolha; sel.area=catalogo.rotas[escolha].area || 'entrada'; }
+  if (!areas[sel.area]) sel.area = p.nivel >= 60 && areas.oficinas ? 'oficinas' : 'entrada';
+  const locais = Object.entries(catalogo.rotas).filter(([,r])=>(r.area || 'entrada')===sel.area);
+  if (!locais.some(([id])=>id===sel.rota)) sel.rota=locais[0][0];
+  const rota = catalogo.rotas[sel.rota];
+  if (!catalogo.dificuldades?.[sel.dif]) sel.dif = 'incursao';
+  const dif = rota.comporta && catalogo.dificuldades?.[sel.dif];
+  const regNovas = Object.keys(areas).filter(area=>Object.values(catalogo.rotas).some(r=>r.comporta && r.area===area));
+  const idx = regNovas.indexOf(sel.area);
+  const opcoes = (lista,id) => lista.map(([v,n])=>`<option value="${esc(v)}" ${v===id?'selected':''}>${esc(n.nome)}</option>`).join('');
+  $('op-area').innerHTML=opcoes(Object.entries(areas),sel.area);
+  $('op-rota').innerHTML=opcoes(locais,sel.rota);
+  $('op-ver').textContent=sel.mapa?'Recolher mapa':'Ver mapa';
+  $('op-ver').setAttribute('aria-expanded',!!sel.mapa);
+  $('op-mapa').hidden=!sel.mapa;
+  if(sel.mapa) $('op-mapa').innerHTML=(ilustracoes ? ilustracoes.mapa(idx) : '')+'<div class="op-regioes">'+Object.entries(areas).map(([id,a])=>{
+    const lista=Object.values(catalogo.rotas).filter(r=>(r.area||'entrada')===id);
+    return `<button class="botao" data-mapa-area="${esc(id)}" aria-pressed="${id===sel.area}"><b>${esc(a.nome)}</b><small>${esc(a.faixa||'Início')} · ${lista.filter(r=>f[r.marca || r.repete]).length}/${lista.length} rotas</small>${a.requer && !f[a.requer] ? '<small>'+esc(faltaFlag(a.requer))+'</small>':''}</button>`;
+  }).join('')+'</div>';
+  $('op-mapa').onclick=ev=>{ const a=ev.target.closest('[data-mapa-area],[data-regiao]'); if(a){sel.area=a.dataset.mapaArea || regNovas[Number(a.dataset.regiao)]; salvarAjustes(); abrirRotas();}};
+  $('op-cenario').innerHTML = idx>=0 && ilustracoes ? ilustracoes.cenario(idx, { dificuldade: sel.dif }) : '';
+  $('op-dificuldades').innerHTML = dif ? '<div class="op-difs">'+Object.entries(catalogo.dificuldades).map(([id,d])=>`<button class="botao" type="button" data-op-dif="${esc(id)}" aria-pressed="${id===sel.dif}">${esc(d.nome)}</button>`).join('')+'</div><p>'+esc(dif.aviso)+'</p>' : '';
+  $('op-dificuldades').onclick=ev=>{const b=ev.target.closest('[data-op-dif]'); if(b){sel.dif=b.dataset.opDif; salvarAjustes(); abrirRotas(); $('op-dificuldades').querySelector('[aria-pressed="true"]').focus();}};
+  const atualizar=()=>{salvarAjustes(); abrirRotas();};
+  $('op-area').onchange=ev=>{sel.area=ev.target.value; atualizar(); $('op-area').focus();};
+  $('op-rota').onchange=ev=>{sel.rota=ev.target.value; atualizar(); $('op-rota').focus();};
+  $('op-ver').onclick=()=>{sel.mapa=!sel.mapa; atualizar(); $('op-ver').focus();};
   let areaAtual = null;
-  $('rotas-lista').innerHTML = Object.entries(catalogo.rotas).map(([id, r]) => {
+  $('rotas-lista').innerHTML = locais.filter(([id])=>id===sel.rota).map(([id, r]) => {
     const aid = r.area || 'entrada', A = areas[aid] || { nome: aid };
     const cab = aid !== areaAtual ? `<li class="area-cab${A.requer && !f[A.requer] ? ' trancada' : ''}"><b>${esc(A.nome)}${A.faixa ? ' · níveis ' + esc(A.faixa) : ''}</b>${A.detalhe ? `<small>${esc(A.detalhe)}</small>` : ''}${A.requer && !f[A.requer] ? `<small>${esc(faltaFlag(A.requer))}</small>` : ''}</li>` : '';
     areaAtual = aid;
-    const falta = !f.kit_recebido ? 'Pegue seu kit com o Wolf.' : r.requer && !f[r.requer] ? faltaFlag(r.requer) : r.nivel > estado.personagem.nivel ? 'Requer nível ' + r.nivel + '.' : '';
+    const anterior={cerco:'incursao',colapso:'cerco'}[sel.dif];
+    const faltaDif=dif && anterior && !f['comporta_'+id+'_'+anterior] ? 'Vença esta rota em '+nomeDif(anterior)+'.' : '';
+    const podeFarm=r.comporta ? !!f['comporta_'+id+'_'+sel.dif] : r.repete && f[r.repete];
+    const falta = !f.kit_recebido ? 'Pegue seu kit com o Wolf.' : r.requer && !f[r.requer] ? faltaFlag(r.requer) : r.nivel > estado.personagem.nivel ? 'Requer nível ' + r.nivel + '.' : faltaDif;
     const semKit = !falta && r.custo > (e.itens.suprimento || 0);
     const inimigos = [...new Set(r.pontos.flatMap(p => p.enc))].map(k => catalogo.inimigos[k]?.nome || k).join(', ');
+    const materiais=[[r.material,dif?.base],[r.raro,dif?.raro],[r.excepcional,dif?.excepcional]].filter(([id])=>id);
+    const rec=catalogo.receitas[sel.receita], eq=e.equipamento.filter(q=>q.equipado).sort((a,b)=>a.condicao-b.condicao)[0];
     return cab + `<li class="${falta ? 'trancada' : ''}"><span>
       <b>${esc(r.nome)}</b> <i class="perigo-n" title="Perigo ${r.perigo} de 5">${'●'.repeat(r.perigo)}${'○'.repeat(Math.max(0, 5 - r.perigo))}</i>
       <small>${esc(r.resumo)}</small>
-      <small>${r.pontos.filter(p => p.enc.length).length} paradas · ${esc(inimigos)} · traz ${esc(r.saque.map(k => item(k).nome.toLowerCase()).join(', '))}</small>
+      <small>${r.pontos.filter(p => p.enc.length).length} paradas · ${esc(inimigos)} · traz ${esc(r.saque.map(k => item(k).nome.toLowerCase()).join(', ') || (materiais.length?'materiais da bancada':'progresso no contrato'))}</small>
+      ${dif ? '<small>Perigo '+r.perigo+' de 5 · '+esc(dif.nome)+'</small>':''}
+      ${!r.comporta && p.nivel >= 60 && catalogo.versao >= 10 ? '<small>Esta rota rende saque. Para subir após o 60, faça contratos da Comporta.</small>' : ''}
+      ${materiais.map(([id,ch])=>`<small>${esc(item(id).nome)} · ${Number(ch*100).toLocaleString('pt-BR')}% por volta concluída · ${e.itens[id]||0}${rec?.gasta[id] ? '/'+rec.gasta[id] : ''} no armazém</small>`).join('')}
+      ${rec ? '<button class="op-link" data-abre-bancada>Receita fixada · '+esc(rec.nome)+'</button>':''}
+      ${eq ? '<small>Menor condição · '+esc(item(eq.item).nome)+' '+eq.condicao+'%</small>':''}
       <small>${r.nivel > 1 ? `Nível ${r.nivel} · ${fmt(r.creditos)} créditos pela conclusão${r.primeira ? ' · primeira vitória +' + fmt(r.primeira) : ''}${r.bonusXp ? ' · primeiro contrato +' + fmt(r.bonusXp) + ' XP' : ''} · ` : ''}${r.custo ? `Gasta ${r.custo} kit de campo` : 'Não gasta kit de campo'}${falta ? ' · ' + esc(falta) : semKit ? ' · Falta kit de campo: o Wolf vende e a bancada dele faz.' : ''}</small></span>
-      <span class="acoes"><button type="button" class="botao ${falta || semKit ? '' : 'primario'}" data-rota="${esc(id)}" ${falta || semKit ? 'disabled' : ''}>${falta ? 'Trancada' : 'Sair pelo portão'}</button>
-      ${!falta && r.repete && f[r.repete] ? `<button type="button" class="botao" data-ronda="${esc(id)}" ${e.ferido || (r.custo && !(e.itens.suprimento > 0)) ? 'disabled' : ''}>Deixar farmando</button>` : ''}</span>
-      ${r.repete && f[r.repete] && e.ferido ? '<small class="trava">Ferido não sai pra farmar: use um curativo na Mochila ou espere passar.</small>' : ''}</li>`;
+      <span class="acoes"><button type="button" class="botao ${falta || semKit ? '' : 'primario'}" data-rota="${esc(id)}" ${falta || semKit ? 'disabled' : ''}>${falta ? 'Trancada' : 'Acompanhar expedição'}</button>
+      ${!falta && podeFarm ? `<button type="button" class="botao" data-ronda="${esc(id)}" ${e.ferido || (r.custo && !(e.itens.suprimento > 0)) ? 'disabled' : ''}>Deixar farmando</button>` : ''}</span>
+      ${!podeFarm && dif ? '<small class="trava">Para liberar a ronda, conclua esta rota acompanhada em '+esc(dif.nome)+'.</small>':''}
+      ${podeFarm && e.ferido ? '<small class="trava">Ferido não sai pra farmar: use um curativo na Mochila ou espere passar.</small>' : ''}</li>`;
   }).join('');
   $('ronda-config').hidden = true;
   abrirPainel('rotas', $('rotas-lista').querySelector('button:not(:disabled)') || undefined);
@@ -401,23 +452,25 @@ function abrirRotas() {
 let rotaRonda = null;
 function abrirRonda(id) {
   const r = catalogo.rotas[id], kits = estado.estado.itens.suprimento || 0, R = catalogo.ronda;
+  const porKit = estado.personagem.origem==='almoxarife' ? 11 : R.voltasPorKit;
   rotaRonda = id;
   $('ronda-titulo').textContent = 'Farmar em ' + r.nome;
-  $('ronda-nota').textContent = `O personagem fica dando voltas nessa rota por até ${R.limiteSeg / 3600} horas, mesmo com o jogo fechado. ${r.creditosRonda ? 'Cada volta concluída rende ' + fmt(r.creditosRonda) + ' créditos além do saque. ' : ''}Ele não volta pro portão entre as voltas: os infectados reaparecem e ele segue lá. ${r.custo ? `Cada kit de campo segura ${R.voltasPorKit} voltas (você tem ${kits}).` : 'Nessa rota o farm não gasta kit de campo.'} Ele volta sozinho ${r.custo ? 'se acabar o kit, ' : ''}se a vida baixar, se o equipamento ficar no limite ou se cair. Você pode chamar de volta quando quiser.`;
-  $('ronda-voltas').innerHTML = !r.custo ? `<option value="${R.ciclosMax}">Até eu chamar ou algo parar ele</option>` + [10, 30, 60].map(n => `<option value="${n}">${n} voltas</option>`).join('') : `<option value="${R.ciclosMax}">Até acabar os kits (${kits})</option>` + [1, 2, 3, 5, 10].filter(n => n < kits).map(n => `<option value="${n * R.voltasPorKit}">${n * R.voltasPorKit} voltas (${n} ${n === 1 ? 'kit' : 'kits'})</option>`).join('');
+  $('ronda-nota').textContent = `O personagem fica dando voltas nessa rota por até ${R.limiteSeg / 3600} horas, mesmo com o jogo fechado. ${r.creditosRonda ? 'Cada volta concluída rende ' + fmt(r.creditosRonda) + ' créditos além do saque. ' : ''}Ele não volta pro portão entre as voltas: os infectados reaparecem e ele segue lá. ${r.custo ? `Cada kit de campo segura ${porKit} voltas (você tem ${kits}).` : 'Nessa rota o farm não gasta kit de campo.'} Ele volta sozinho ${r.custo ? 'se acabar o kit, ' : ''}se a vida baixar, se o equipamento ficar no limite ou se cair. Você pode chamar de volta quando quiser.`;
+  $('ronda-voltas').innerHTML = !r.custo ? `<option value="${R.ciclosMax}">Até eu chamar ou algo parar ele</option>` + [10, 30, 60].map(n => `<option value="${n}">${n} voltas</option>`).join('') : `<option value="${R.ciclosMax}">Até acabar os kits (${kits})</option>` + [1, 2, 3, 5, 10].filter(n => n < kits).map(n => `<option value="${n * porKit}">${n * porKit} voltas (${n} ${n === 1 ? 'kit' : 'kits'})</option>`).join('');
   $('ronda-config').hidden = false;
   $('btn-ronda').focus();
 }
 $('ronda-config').onsubmit = async ev => {
   ev.preventDefault();
   if (!rotaRonda) return;
-  await pedir($('btn-ronda'), $('rotas-msg'), () => api.ronda({ rota: rotaRonda, ciclos: +$('ronda-voltas').value, vidaMin: +$('ronda-vida').value }));
+  await pedir($('btn-ronda'), $('rotas-msg'), () => api.ronda({ rota: rotaRonda, dificuldade: catalogo.rotas[rotaRonda].comporta ? opSalva().dif : undefined, ciclos: +$('ronda-voltas').value, vidaMin: +$('ronda-vida').value }));
   if (estado.expedicao) { fecharPainel(true); entrarNaExpedicao(); }
 };
 $('rotas-lista').onclick = async ev => {
+  if(ev.target.closest('[data-abre-bancada]')) return abrirLoja('fabricar');
   const br = ev.target.closest('[data-ronda]'); if (br) return abrirRonda(br.dataset.ronda);
   const b = ev.target.closest('[data-rota]'); if (!b) return;
-  const r = await pedir(b, $('rotas-msg'), () => api.iniciar(b.dataset.rota));
+  const r = await pedir(b, $('rotas-msg'), () => api.iniciar(b.dataset.rota, catalogo.rotas[b.dataset.rota].comporta ? opSalva().dif : undefined));
   if (estado.expedicao) { fecharPainel(true); entrarNaExpedicao(); }
   else if (r && !r.erro) $('rotas-msg').textContent = 'O portão não abriu. Tente de novo.';
 };
@@ -437,6 +490,7 @@ function entrarNaExpedicao() {
   recuoArmado = false; $('btn-recuar').textContent = textoRecuar; $('btn-recuar').disabled = false; $('btn-recuar').hidden = false;
   const nomeArea = catalogo.areas?.[catalogo.rotas[ex.rota]?.area]?.nome || 'Quarteirão da Entrada';
   $('exp-area').textContent = farm ? `${nomeArea} · farm, volta ${ex.ronda.volta} de ${ex.ronda.voltas}` : nomeArea;
+  if(ex.dificuldade) $('exp-area').textContent += ' · '+nomeDif(ex.dificuldade);
   $('exp-ronda').hidden = !farm;
   if (farm) {
     const g = Object.entries(ex.ronda.itens).map(([k, q]) => `${q} ${item(k).nome.toLowerCase()}`).join(', ');
@@ -539,6 +593,10 @@ function mostrarRelatorio(rel) {
   const [titulo, texto] = (farm ? FIM_FARM[rel.motivo] : TITULO_FIM[rel.motivo]) || TITULO_FIM.concluida;
   $('relatorio-rota').textContent = farm ? `Farm em ${rel.nomeRota} · ${tempoLongo(rel.fora)} fora · ${rel.voltas} ${rel.voltas === 1 ? 'volta' : 'voltas'}`
     : `${rel.nomeRota} · ${relogio(rel.fora)} fora · ${rel.paradas}/${rel.totalParadas} paradas`;
+  if(rel.dificuldade) $('relatorio-rota').textContent += ' · '+nomeDif(rel.dificuldade);
+  $('rel-rota').onclick=()=>abrirRotas(rel.rota);
+  $('rel-receita').hidden=!catalogo.receitas[opSalva().receita];
+  $('rel-receita').onclick=()=>abrirLoja('fabricar');
   $('relatorio-t').textContent = titulo; $('relatorio-texto').textContent = texto;
   const li = [];
   li.push(`<li><span><b>+${rel.xp} XP</b>${rel.bonus ? '<small>Inclui o bônus da primeira vez nesta rota</small>' : ''}</span></li>`);
@@ -597,12 +655,14 @@ function estoqueFiltrado() {
   }
   $('mochila-itens').innerHTML = grupos.join('') || `<p class="nota">${busca || categoria ? 'Nenhum item com esses filtros.' : 'Nada guardado no armazém.'}</p>`;
 }
+let giroMochila=0;
+$('mochila-girar').onclick=()=>{giroMochila=(giroMochila+1)%4; desenharMochila();};
 function desenharMochila() {
   const e = estado.estado, p = estado.personagem, fora = !!estado.expedicao;
   $('mochila-nome').textContent = p.nome + ' · ' + nomeOrigem(p.origem);
   const cv = $('mochila-retrato'), g = cv.getContext('2d');
   g.clearRect(0, 0, cv.width, cv.height); g.imageSmoothingEnabled = false;
-  g.drawImage(A.folha(aparenciaAtual()).SE.parado[0], 6, -5, 84, 140);
+  g.drawImage(A.folha(aparenciaAtual())[A.DIRS[giroMochila]].parado[0], 6, -5, 84, 140);
   $('mochila-voce').innerHTML = linhaVoce();
   $('mochila-xp-n').textContent = p.xpProximo ? `Nível ${p.nivel} · ${fmt(p.xpNoNivel)} / ${fmt(p.xpProximo)} XP · ${fmt(p.xp)} XP total` : `Nível ${p.nivel} (máximo) · ${fmt(p.xp)} XP total`;
   $('mochila-xp').value = p.xpProximo ? 100 * p.xpNoNivel / p.xpProximo : 100;
@@ -757,12 +817,25 @@ function desenharLoja() {
       <button type="button" class="botao" data-loja="venderEquip" data-id="${esc(q.id)}" data-valor="${val}" data-nome="${esc(d.nome)}" ${q.equipado ? 'disabled' : ''}>Vender por ${val}</button></li>`; }).join('');
   } else if (abaLoja === 'reparar') {
     const g = e.equipamento.filter(q => q.condicao < 100);
-    h = g.length ? g.map(q => { const custo = Math.ceil((100 - q.condicao) * (catalogo.reparoItens?.[q.item] || catalogo.reparoPorPonto)); return `<li><span><b>${esc(item(q.item).nome)}</b><small>Condição ${q.condicao}%${q.equipado ? ' · equipado' : ''}</small></span>
-      <button type="button" class="botao" data-loja="reparar" data-id="${esc(q.id)}" ${cr < custo ? 'disabled title="Faltam créditos"' : ''}>Consertar por ${custo}</button></li>`; }).join('')
+    h = g.length ? g.map(q => { const mat=item(q.item).reparo; const custo = Math.ceil((100 - q.condicao) * (catalogo.reparoItens?.[q.item] || catalogo.reparoPorPonto)); return `<li><span><b>${esc(item(q.item).nome)}</b><small>Condição ${q.condicao}%${q.equipado ? ' · equipado' : ''}</small></span>
+      <button type="button" class="botao" data-loja="reparar" data-id="${esc(q.id)}" ${cr < custo || (mat && !e.itens[mat]) ? 'disabled title="Confira os créditos e o material de reparo"' : ''}>Consertar por ${custo} créditos${mat ? " + 1 "+esc(item(mat).nome) : ""}</button></li>`; }).join('')
       : '<li class="vazio">Tudo inteiro. Equipamento gasto bate e protege menos, então volte depois das saídas.</li>';
-  } else h = Object.entries(catalogo.receitas).map(([k, r]) => {
-    const falta = r.requer && !estado.personagem.flags[r.requer] ? faltaFlag(r.requer) : '';
+  } else h = Object.entries(catalogo.receitas).sort(([a],[b])=>Number(b===opSalva().receita)-Number(a===opSalva().receita)).map(([k, r]) => {
+    const falta = r.nivel > estado.personagem.nivel ? 'Requer nível '+r.nivel+'.' : r.requer && !estado.personagem.flags[r.requer] ? faltaFlag(r.requer) : '';
     const pode = !falta && Object.entries(r.gasta).every(([m, n]) => (e.itens[m] || 0) >= n), d = r.equip ? item(r.equip) : null;
+    if (r.nivel >= 60 && d) {
+      const fixada=k === opSalva().receita, atual=e.equipamento.find(eq=>eq.equipado && item(eq.item).tipo===d.tipo);
+      const foto=ilustracoes ? ilustracoes.icone({id:k,...d}) : '';
+      const insumos=Object.entries(r.gasta).map(([id,qtd])=>{
+        const destino=daMateria(id);
+        return `<div>${esc(item(id).nome)} <b>${e.itens[id]||0}/${qtd}</b> ${destino ? '<button class="op-link" type="button" data-ir="'+esc(destino[0])+'" data-pin="'+esc(k)+'">Onde encontrar</button>':''}</div>`;
+      }).join('');
+      return `<li class="op-receita"><header><div class="op-icone">${foto}</div><div><small>Nível ${r.nivel} · ${esc(TIPO[d.tipo])}</small><b>${esc(r.nome)}</b></div></header>
+        <p>${esc(d.desc)}</p><details><summary>Comparar equipamento</summary><p>Na bancada · ${esc(efeito(d))}</p><p>Equipado · ${atual ? esc(item(atual.item).nome)+' ('+atual.condicao+'%) · '+esc(efeito(item(atual.item))) : 'Espaço vazio'}</p></details>
+        <div class="op-insumos">${insumos}</div>${falta ? '<p class="trava">'+esc(falta)+'</p>':''}
+        <div><button class="botao" type="button" data-pin="${esc(k)}" aria-pressed="${fixada}">${fixada?'Desafixar receita':'Fixar receita'}</button>
+        <button class="botao primario" type="button" data-loja="fabricar" data-receita="${esc(k)}" ${pode?'':'disabled'}>Fabricar</button></div></li>`;
+    }
     return `<li><span><b>${esc(r.nome)}</b>${d ? `<small>${esc([TIPO[d.tipo], efeito(d), d.desc].filter(Boolean).join(' · '))}</small>` : ''}<small>Gasta ${esc(Object.entries(r.gasta).map(([m, n]) => `${n} ${item(m).nome.toLowerCase()} (você tem ${e.itens[m] || 0})`).join(' e '))}</small>${falta ? `<small class="trava">${esc(falta)}</small>` : ''}</span>
       <button type="button" class="botao" data-loja="fabricar" data-receita="${esc(k)}" ${pode ? '' : 'disabled title="Falta material"'}>Fazer</button></li>`; }).join('');
   $('loja-lista').innerHTML = h;
@@ -770,6 +843,12 @@ function desenharLoja() {
 function abrirLoja(aba) { abaLoja = aba || 'comprar'; $('loja-msg').textContent = ''; desenharLoja(); abrirPainel('loja', $('loja-abas').querySelector(`[data-aba="${abaLoja}"]`)); }
 $('loja-abas').onclick = ev => { const b = ev.target.closest('[data-aba]'); if (!b) return; abaLoja = b.dataset.aba; $('loja-msg').textContent = ''; desenharLoja(); };
 $('loja-lista').onclick = async ev => {
+  const pin=ev.target.closest('[data-pin]');
+  if(pin){
+    const k=pin.dataset.pin, sel=opSalva(); sel.receita=sel.receita===k && !pin.dataset.ir ? '' : k; salvarAjustes();
+    if(pin.dataset.ir) return abrirRotas(pin.dataset.ir);
+    desenharLoja(); $('loja-lista').querySelector('button[data-pin="'+CSS.escape(k)+'"]:not([data-ir])')?.focus(); return;
+  }
   const b = ev.target.closest('[data-loja]'); if (!b) return;
   const d = b.dataset;
   $('loja-msg').textContent = '';
@@ -830,17 +909,25 @@ function atualizarBipe() {
   // objetivo que acabou de ser cumprido avisa uma vez
   for (const o of M.OBJETIVOS) if (!o.futuro && o.feito(f) && feitosAntes && !feitosAntes.has(o.id)) torrada(`Bipe: ${o.titulo} concluído`);
   feitosAntes = new Set(M.OBJETIVOS.filter(o => !o.futuro && o.feito(f)).map(o => o.id));
+  const ex=estado.expedicao, rec=catalogo.receitas[opSalva().receita], rota=ex && catalogo.rotas[ex.rota];
+  $('bipe-campo').textContent=[rota && [catalogo.areas[rota.area]?.nome,rota.nome,nomeDif(ex.dificuldade),ex.ronda && ex.ronda.feitas+' voltas concluídas'].filter(Boolean).join(' · '),rec && 'Receita fixada · '+rec.nome].filter(Boolean).join(' | ');
+  $('bipe-voltar').hidden=!ex;
+  const avancados=estado.personagem.nivel>=60 ? [
+    {id:'oficina',expansao:true,titulo:'Reabrir a Oficina',texto:'Aceite o chamado de Bashar no abrigo.',feito:f=>!!f.oficina_aceita},
+    ...Object.values(catalogo.rotas).filter(r=>r.comporta).map(r=>({id:r.marca,expansao:true,titulo:r.nome,texto:r.requer && !f[r.requer] ? faltaFlag(r.requer):r.resumo,feito:flags=>!!flags[r.marca]})),
+  ]:[];
   const proximoCapitulo = f.mastim_vencido && M.OBJETIVOS.find(o => o.expansao && !o.feito(f));
-  const atual = proximoCapitulo || M.OBJETIVOS.find(o => !o.feito(f));
-  $('bipe-rotas').hidden = !!estado.expedicao || !f.contrato_visto;
+  const atual = avancados.find(o=>!o.feito(f)) || proximoCapitulo || M.OBJETIVOS.find(o => !o.feito(f));
+  $('bipe-rotas').hidden = !!estado.expedicao || (!f.contrato_visto && !avancados.length);
   $('objetivo').innerHTML = atual ? `<span class="rotulo">Objetivo</span><b>${esc(atual.titulo)}</b><span>${esc(atual.texto)}</span>` : '';
-  $('bipe-lista').innerHTML = M.OBJETIVOS.map(o => `<li class="${o.feito(f) ? 'feito' : o.futuro ? 'futuro' : ''}">
+  $('bipe-lista').innerHTML = [...avancados,...M.OBJETIVOS].map(o => `<li class="${o.feito(f) ? 'feito' : o.futuro ? 'futuro' : ''}">
     <span class="estado">${o.feito(f) ? 'Concluído' : o.futuro ? 'Em breve' : 'Em andamento'}</span>
     <b>${o.expansao ? '' : esc(o.id) + ' · '}${esc(o.titulo)}</b><span>${esc(o.texto)}</span></li>`).join('');
 }
 function abrirBipe() { atualizarBipe(); abrirPainel('bipe'); }
 $('btn-bipe').onclick = abrirBipe;
 $('bipe-rotas').onclick = abrirRotas;
+$('bipe-voltar').onclick=()=>{fecharPainel(); $('btn-recuar').click(); $('btn-recuar').focus();};
 
 // ---------- ajuda e ajustes ----------
 function abrirAjuda() { abrirPainel('ajuda'); }
