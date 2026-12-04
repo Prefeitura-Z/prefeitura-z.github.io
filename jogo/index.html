@@ -7,12 +7,12 @@
 <meta property="og:title" content="Prefeitura Z: Depois da Queda">
 <meta property="og:description" content="Entre no abrigo da União da Margem, pegue seu kit e saia pelo portão. O Quarteirão da Entrada ainda tem dono.">
 <meta property="og:image" content="https://prefeitura-z.github.io/img/knox-cinematic.jpg">
-<meta name="theme-color" content="#1b1f1c">
+<meta name="theme-color" content="#111a16">
 <link rel="icon" href="../img/brasao.png">
 <title>Depois da Queda — Prefeitura Z</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="jogo.css?v=comporta-10">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="jogo.css?v=abrigo-12">
 </head>
 <body data-tela="tela-carregando">
 
@@ -66,21 +66,21 @@
 <section id="tela-jogo" class="tela jogo" hidden>
   <canvas id="cena" tabindex="0" aria-label="Abrigo da União da Margem. Use WASD ou as setas pra andar, clique no chão pra ir até lá e E pra conversar."></canvas>
 
-  <div class="hud-topo">
-    <div class="ficha">
-      <a class="hud-site" href="../" title="Voltar pro site da Prefeitura Z"><img src="../img/brasao.png" alt="Site da Prefeitura Z" width="26" height="26"></a>
-      <b id="hud-nome"></b><span id="hud-sub"></span><span class="papel" id="hud-papel" hidden></span>
+  <header class="barra-jogo" id="barra-jogo">
+    <div class="barra-meta">
+      <a class="marca-jogo" href="../" aria-label="Site da Prefeitura Z"><img src="../img/brasao.png" alt="" width="36" height="36"><span><small>Prefeitura Z</small><strong>Depois da Queda</strong></span></a>
+      <div class="ficha"><b id="hud-nome"></b><span id="hud-sub"></span><span class="papel" id="hud-papel" hidden></span></div>
+      <button type="button" class="botao discreto" id="btn-ajustes">Ajustes</button>
     </div>
-    <div class="objetivo" id="objetivo" aria-live="polite"></div>
-    <button type="button" class="online" id="hud-online" hidden disabled></button>
-  </div>
-  <nav class="hud-menu" aria-label="Menu do jogo">
-    <button type="button" id="btn-bipe" title="Bipe (B)">Bipe <kbd>B</kbd></button>
-    <button type="button" id="btn-mochila" title="Mochila (I)">Mochila <kbd>I</kbd></button>
-    <button type="button" id="btn-gestao" title="Gestão (G)" hidden>Gestão <kbd>G</kbd></button>
-    <button type="button" id="btn-ajuda" title="Controles">Controles</button>
-    <button type="button" id="btn-ajustes" title="Ajustes">Ajustes</button>
-  </nav>
+    <nav class="hud-menu" aria-label="Menu do jogo">
+      <button type="button" id="btn-abrigo" data-secao-jogo="abrigo">Abrigo</button>
+      <button type="button" id="btn-rotas" data-secao-jogo="expedicoes">Expedições</button>
+      <button type="button" id="btn-mochila" data-secao-jogo="mochila">Mochila <kbd>I</kbd></button>
+      <button type="button" id="btn-bipe" data-secao-jogo="bipe">Bipe <kbd>B</kbd></button>
+    </nav>
+  </header>
+  <div class="hud-topo"><div class="objetivo" id="objetivo" aria-live="polite"></div><button type="button" class="online" id="hud-online" hidden disabled></button></div>
+  <div class="painel-fundo" aria-hidden="true"></div>
   <!-- expedição: tudo aqui vem do roteiro que o servidor mandou -->
   <div class="exp-hud" id="exp-hud" hidden>
     <div class="exp-topo"><span class="rotulo" id="exp-area">Quarteirão da Entrada</span><b id="exp-rota"></b><span id="exp-fase" aria-live="polite"></span></div>
@@ -99,6 +99,12 @@
   <button type="button" class="perto" id="btn-perto" hidden></button>
   <p class="torrada" id="torrada" role="status" hidden></p>
 
+  <section class="painel centro-painel largo" id="abrigo-menu" role="dialog" aria-labelledby="abrigo-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo">União da Margem</p><h2 id="abrigo-t" tabindex="-1">Abrigo</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="abrigo-pessoas" id="abrigo-pessoas"></div>
+    <div class="acoes painel-acoes"><button type="button" class="botao" data-fechar>Voltar ao cenário</button><button type="button" class="botao" id="btn-gestao" hidden>Gestão <kbd>G</kbd></button></div>
+  </section>
+
   <div class="painel conversa" id="conversa" role="dialog" aria-labelledby="conversa-nome" hidden>
     <canvas id="conversa-retrato" width="96" height="90" aria-hidden="true"></canvas>
     <div class="conversa-texto">
@@ -109,10 +115,17 @@
     </div>
   </div>
 
-  <div class="painel lateral" id="bipe" role="dialog" aria-labelledby="bipe-t" hidden>
-    <div class="painel-topo"><h2 id="bipe-t">Bipe</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <button type="button" class="botao" id="bipe-rotas" hidden>Ver rotas</button>
-    <p id="bipe-campo"></p><button id="bipe-voltar" type="button" class="botao" hidden>Chamar de volta</button><ol class="bipe-lista" id="bipe-lista"></ol>
+  <div class="painel centro-painel largo" id="bipe" role="dialog" aria-labelledby="bipe-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo">Comunicações</p><h2 id="bipe-t" tabindex="-1">Bipe</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="abas" id="bipe-abas" role="group" aria-label="Seções do Bipe">
+      <button type="button" data-bipe="objetivos" aria-pressed="true">Objetivos</button><button type="button" data-bipe="campo" aria-pressed="false">Em campo</button><button type="button" data-bipe="relatorios" aria-pressed="false">Relatórios</button>
+    </div>
+    <section id="bipe-objetivos" class="modulo modulo-ficha">
+      <div id="bipe-proximo"></div><div class="acoes" id="bipe-atalhos"><button type="button" class="botao primario" id="bipe-rotas" hidden>Ver expedições</button><button type="button" class="botao" id="bipe-bashar" hidden>Falar com Bashar</button><button type="button" class="botao" id="bipe-receita" hidden></button></div>
+      <ol class="bipe-lista" id="bipe-lista"></ol>
+    </section>
+    <section id="bipe-em-campo" class="modulo modulo-ficha" hidden><p id="bipe-campo"></p><div class="acoes"><button id="bipe-cena" type="button" class="botao" hidden>Acompanhar no cenário</button><button id="bipe-voltar" type="button" class="botao perigo" hidden>Chamar de volta</button></div></section>
+    <section id="bipe-relatorios" class="modulo modulo-ficha" hidden><p id="bipe-ultimo"></p><button id="bipe-abrir-relatorio" class="botao" type="button" hidden>Ler relatório</button></section>
   </div>
 
   <div class="painel centro-painel" id="ajuda" role="dialog" aria-labelledby="ajuda-t" hidden>
@@ -135,16 +148,21 @@
     <label class="check" for="aj-outros"><input type="checkbox" id="aj-outros"> Ver quem está no abrigo e aparecer pros outros jogadores</label>
     <div class="linha"><span>Zoom</span><button type="button" class="botao" id="aj-zoom-menos">−</button><button type="button" class="botao" id="aj-zoom-mais">+</button></div>
     <p class="links-site"><a href="../">Site da Prefeitura Z</a><a href="../conta.html">Minha conta</a><a href="../mapa/">Mapa de Knox</a></p>
-    <button type="button" class="botao perigo" id="btn-sair">Sair da conta</button>
+    <div class="acoes"><button type="button" class="botao" id="btn-ajuda">Controles</button><button type="button" class="botao perigo" id="btn-sair">Sair da conta</button></div>
     <p class="nota">Sair aqui também encerra o login no site.</p>
   </div>
 
-  <div class="painel centro-painel medio" id="rotas" role="dialog" aria-labelledby="rotas-t" hidden>
-    <div class="painel-topo"><h2 id="rotas-t">Mapa de operações</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <p class="atributos" id="rotas-voce"></p>
-    <div class="op-campos"><label>Trocar região<select id="op-area"></select></label><label>Selecionar rota<select id="op-rota"></select></label><button type="button" class="botao" id="op-ver">Ver mapa</button></div>
-    <div id="op-mapa" hidden></div><div id="op-cenario"></div><div id="op-dificuldades"></div>
-    <ul class="lista rotas-lista" id="rotas-lista"></ul>
+  <div class="painel centro-painel largo" id="rotas" role="dialog" aria-labelledby="rotas-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo">União da Margem</p><h2 id="rotas-t" tabindex="-1">Expedições</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="painel-colunas">
+      <section class="modulo seletor-painel" aria-label="Rotas">
+        <div class="modulo-cab"><h3>Escolha uma rota</h3><label class="campo"><span>Região</span><select id="op-area"></select></label><p class="nota" id="rotas-busca-material" hidden></p></div>
+        <ul class="linhas-selecao" id="op-rotas"></ul>
+      </section>
+      <section class="detalhe-painel" aria-label="Ficha da rota">
+        <button type="button" class="link-acao voltar-lista" data-voltar-lista="rotas">← Todas as rotas</button>
+        <div class="modulo modulo-ficha">
+          <div id="rotas-lista"></div>
     <form class="ronda-config" id="ronda-config" hidden>
       <h3 id="ronda-titulo"></h3>
       <p class="nota" id="ronda-nota"></p>
@@ -154,12 +172,18 @@
       </div>
       <button type="submit" class="botao primario" id="btn-ronda">Deixar farmando</button>
     </form>
-    <p class="nota" id="rotas-msg" aria-live="polite">Na primeira vez em cada rota você acompanha até o fim. Depois dá pra deixar o personagem farmando nela, com o jogo aberto ou fechado.</p>
+          <p class="nota feedback" id="rotas-msg" role="status"></p>
+        </div>
+      </section>
+    </div>
   </div>
 
-  <div class="painel centro-painel medio" id="mochila" role="dialog" aria-labelledby="mochila-t" hidden>
-    <div class="painel-topo"><h2 id="mochila-t">Mochila e armazém</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <div class="ficha-mochila">
+  <div class="painel centro-painel largo" id="mochila" role="dialog" aria-labelledby="mochila-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo">Personagem</p><h2 id="mochila-t" tabindex="-1">Mochila</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="abas mochila-abas" id="mochila-abas" role="group" aria-label="Seções da Mochila">
+      <button type="button" data-mochila="equipado" aria-pressed="true">Equipado</button><button type="button" data-mochila="armazem" aria-pressed="false">Armazém</button>
+    </div>
+    <div class="painel-colunas"><section class="modulo modulo-ficha mochila-equipado"><div class="ficha-mochila">
       <div><canvas id="mochila-retrato" width="96" height="144" aria-hidden="true"></canvas><button id="mochila-girar" class="botao">Girar</button></div>
       <div><h3 id="mochila-nome"></h3>
         <p class="atributos" id="mochila-voce"></p>
@@ -169,7 +193,7 @@
     </div>
     <h3>Equipado</h3>
     <ul class="lista espacos" id="mochila-espacos"></ul>
-    <h3>Armazém do abrigo</h3>
+    </section><section class="modulo modulo-ficha mochila-armazem"><h3>Armazém do abrigo</h3>
     <div class="filtros-estoque">
       <label class="campo">Buscar item<input id="mochila-busca" type="search" autocomplete="off"></label>
       <label class="campo">Categoria<select id="mochila-filtro">
@@ -179,7 +203,7 @@
     </div>
     <p class="nota" id="mochila-trava" hidden>Consulte o armazém durante a saída. Volte ao abrigo para equipar ou usar itens.</p>
     <div id="mochila-itens"></div>
-    <p class="nota" id="mochila-msg" aria-live="polite"></p>
+    <p class="nota feedback" id="mochila-msg" tabindex="-1" role="status"></p></section></div>
   </div>
 
   <div class="painel centro-painel medio" id="ticket" role="dialog" aria-labelledby="ticket-t" hidden>
@@ -188,13 +212,22 @@
     <p id="ticket-msg" class="nota" role="status"></p>
   </div>
 
-  <div class="painel centro-painel medio" id="loja" role="dialog" aria-labelledby="loja-t" hidden>
-    <div class="painel-topo"><h2 id="loja-t">Oficina do Wolf</h2><span class="creditos" id="loja-creditos"></span><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <div class="abas" role="tablist" id="loja-abas">
-      <button type="button" role="tab" data-aba="comprar">Comprar</button><button type="button" role="tab" data-aba="vender">Vender</button><button type="button" role="tab" data-aba="reparar">Reparar</button><button type="button" role="tab" data-aba="fabricar">Bancada</button>
+  <div class="painel centro-painel largo" id="loja" role="dialog" aria-labelledby="loja-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo">Abrigo / Oficina</p><h2 id="loja-t" tabindex="-1">Oficina do Wolf</h2></div><div class="saldo-oficina"><small>Saldo</small><strong id="loja-creditos"></strong></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="abas" role="group" aria-label="Serviços do Wolf" id="loja-abas">
+      <button type="button" data-aba="comprar">Comprar</button><button type="button" data-aba="vender">Vender</button><button type="button" data-aba="reparar">Reparar</button><button type="button" data-aba="fabricar">Bancada</button>
     </div>
-    <ul class="lista" id="loja-lista"></ul>
-    <p class="nota" id="loja-msg" aria-live="polite"></p>
+    <div class="painel-colunas">
+      <section class="modulo seletor-painel" aria-label="Catálogo da oficina">
+        <div class="modulo-cab"><h3 id="loja-catalogo-t"></h3><label class="campo" id="loja-filtro-grupo"><span>Filtrar receitas</span><select id="loja-filtro"></select></label></div>
+        <ul class="linhas-selecao" id="loja-lista"></ul>
+      </section>
+      <section class="detalhe-painel" aria-label="Ficha do item">
+        <button type="button" class="link-acao voltar-lista" data-voltar-lista="loja">← Ver catálogo</button>
+        <div id="loja-detalhe" class="modulo modulo-ficha"></div>
+      </section>
+    </div>
+    <p class="nota feedback" id="loja-msg" role="status"></p>
   </div>
 
   <div class="painel centro-painel medio" id="caixas" role="dialog" aria-labelledby="caixas-t" hidden>
@@ -204,33 +237,38 @@
     <p class="nota" id="caixas-msg" aria-live="polite"></p>
   </div>
 
-  <div class="painel centro-painel" id="relatorio" role="dialog" aria-labelledby="relatorio-t" hidden>
-    <span class="rotulo" id="relatorio-rota"></span>
-    <h2 id="relatorio-t"></h2>
+  <div class="painel centro-painel medio" id="relatorio" role="dialog" aria-labelledby="relatorio-t" hidden>
+    <div class="painel-topo"><div><p class="rotulo" id="relatorio-rota"></p><h2 id="relatorio-t" tabindex="-1"></h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
     <p id="relatorio-texto"></p>
     <ul class="lista" id="relatorio-lista"></ul>
     <p class="nota" id="relatorio-nota"></p>
-    <button id="rel-rota" class="botao">Rever rota</button><button id="rel-receita" class="botao" hidden>Ver receita fixada</button> <button type="button" class="botao primario" id="btn-relatorio-ok">Voltar pro abrigo</button>
+    <div class="acoes painel-acoes"><button id="rel-rota" class="botao" type="button">Rever rota</button><button id="rel-receita" class="botao" type="button" hidden>Ver receita fixada</button></div>
+    <button type="button" class="botao primario" id="btn-relatorio-ok">Voltar ao abrigo</button>
   </div>
 
   <div class="painel centro-painel largo" id="gestao" role="dialog" aria-labelledby="gestao-t" hidden>
-    <div class="painel-topo"><h2 id="gestao-t">Gestão</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <section id="gestao-fichas" hidden>
+    <div class="painel-topo"><div><p class="rotulo">Abrigo / Administração</p><h2 id="gestao-t" tabindex="-1">Gestão</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
+    <div class="abas" id="gestao-abas" role="group" aria-label="Seções da Gestão">
+      <button type="button" data-gestao="fichas">Ficha</button><button type="button" data-gestao="busca">Contas</button>
+      <button type="button" data-gestao="equipe">Equipe</button><button type="button" data-gestao="audit">Auditoria</button>
+    </div>
+    <section class="modulo modulo-ficha" id="gestao-fichas" hidden>
       <button type="button" id="gestao-eu" class="botao primario">Meu personagem</button>
       <div id="gestao-ficha"></div>
       <p id="gestao-ficha-msg" class="nota" role="status"></p>
     </section>
-    <div class="gestao-grade">
-      <section id="gestao-busca">
+      <section class="modulo modulo-ficha" id="gestao-busca" hidden>
         <h3>Dar ou tirar acesso</h3>
         <label class="campo" for="gestao-q"><span>Procurar conta por nome, personagem ou ID do Discord</span><input id="gestao-q" autocomplete="off" spellcheck="false"></label>
         <label class="campo" for="gestao-motivo"><span>Motivo (fica registrado na auditoria)</span><input id="gestao-motivo" maxlength="200" autocomplete="off"></label>
         <ul class="lista" id="gestao-resultados"></ul>
         <p class="nota" id="gestao-msg" aria-live="polite"></p>
       </section>
-      <section>
+      <section class="modulo modulo-ficha" id="gestao-equipe-area" hidden>
         <h3>Equipe atual</h3>
         <ul class="lista" id="gestao-equipe"></ul>
+      </section>
+      <section class="modulo modulo-ficha" id="gestao-audit-area" hidden>
         <h3>Auditoria</h3>
         <div id="gestao-audit-filtros" class="filtros-estoque" hidden>
           <label class="campo">ID da conta<input id="gestao-audit-alvo" inputmode="numeric"></label>
@@ -239,7 +277,6 @@
         </div>
         <ul class="lista" id="gestao-auditoria"></ul>
       </section>
-    </div>
   </div>
 </section>
 
@@ -251,9 +288,9 @@
 <script src="areaEstacao.js?v=comporta-10"></script>
 <script src="areaPorto.js?v=comporta-10"></script>
 <script src="areaExpansao.js?v=comporta-10"></script>
-<script src="motor.js?v=comporta-10"></script>
+<script src="motor.js?v=abrigo-12"></script>
 <script src="expedicao.js?v=coleta-11"></script>
 <script src="rede.js"></script>
-<script src="app.js?v=comporta-10"></script>
+<script src="app.js?v=abrigo-12"></script>
 </body>
 </html>

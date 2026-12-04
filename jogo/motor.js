@@ -140,21 +140,28 @@ class Motor {
       const p = A.iso(n.px, n.py);
       return w.sx > p.x - 12 && w.sx < p.x + 12 && w.sy > p.y - 58 && w.sy < p.y + 4;
     }).sort((a, b) => (b.px + b.py) - (a.px + a.py))[0];
-    if (npc) {
-      if (this.dist(npc) <= ALCANCE) { this.p.caminho = null; this.op.interagir(npc); return; }
-      const cam = this.buscar(c => Math.hypot(c.x + 0.5 - npc.px, c.y + 0.5 - npc.py) <= ALCANCE - 0.3);
-      if (!cam) return this.aviso('Não dá pra chegar perto dele daqui.', npc.x, npc.y);
-      if (!cam.length) { this.op.interagir(npc); return; }
-      this.p.caminho = cam; this.p.aoChegar = () => this.op.interagir(npc);
-      this.marca = { x: npc.x, y: npc.y, ok: true, t: 0 };
-      return;
-    }
+    if (npc) return this.irFalar(npc);
     const cx = Math.floor(w.x), cy = Math.floor(w.y);
     if (this.bloqueado(cx, cy)) return this.aviso('Não dá pra andar ali.', cx, cy);
     const cam = this.buscar(c => c.x === cx && c.y === cy);
     if (!cam) return this.aviso('Não tem caminho até ali.', cx, cy);
     this.p.caminho = cam; this.p.aoChegar = null;
     this.marca = { x: cx, y: cy, ok: true, t: 0 };
+  }
+  irFalar(npc) {
+    if (this.pausado || this.assistir) return;
+    if (this.dist(npc) <= ALCANCE) {
+      this.p.caminho = null;
+      this.p.aoChegar = null;
+      this.op.interagir(npc);
+      return;
+    }
+    const cam = this.buscar(c => Math.hypot(c.x + 0.5 - npc.px, c.y + 0.5 - npc.py) <= ALCANCE - 0.3);
+    if (!cam) return this.aviso('Não dá pra chegar perto dele daqui.', npc.x, npc.y);
+    if (!cam.length) return this.op.interagir(npc);
+    this.p.caminho = cam;
+    this.p.aoChegar = () => this.op.interagir(npc);
+    this.marca = { x: npc.x, y: npc.y, ok: true, t: 0 };
   }
   aviso(txt, x, y) { this.marca = { x, y, ok: false, t: 0 }; this.op.aviso?.(txt); }
   dist(n) { return Math.hypot(this.p.x - n.px, this.p.y - n.py); }
