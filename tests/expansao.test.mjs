@@ -136,7 +136,7 @@ test('ronda antiga reproduz combate versão 8 e rondas novas nunca entregam trof
   const a = atributos({ xp: XP_NIVEIS[29], origem: 'mecanico', equipados: eq });
   const opts = { flags: { mastim_vencido: true }, temRegistro: true, origem: [40.5,21], inverso: true, semVolta: true };
   // Digest do log emitido por regras.js v8 na revisão c842c6426.
-  const log = simular('canil_mastim', a, 42, opts).log.map(e => Object.fromEntries(Object.keys(e).sort().map(k => [k, e[k]])));
+  const log = simular('canil_mastim', a, 42, { ...opts, regras: 8 }).log.map(e => Object.fromEntries(Object.keys(e).sort().map(k => [k, e[k]])));
   const digest = createHash('sha256').update(JSON.stringify(log)).digest('hex');
   assert.equal(digest, '4028c561a4b7c7ae5cb08d56da6d27b6e6c3365b7ababac3219a0d304566d012');
   const r = simularRonda('matriarca_knox', { xp: XP_NIVEIS.at(-1), origem: 'mecanico', equipados: eq, flags: {}, suprimentos: 3 }, 42, { ciclos: 1, vidaMin: 0.3 });

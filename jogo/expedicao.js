@@ -68,7 +68,8 @@ class Expedicao {
         this.golpes.push(g);
         if (e.de !== 'j') par.ini[e.de]?.golpes.push(e.t);
       } else if (e.e === 'cai' && par) { if (par.ini[e.k]) par.ini[e.k].morre = e.t; par.limpo = e.t; }
-      else if (e.e === 'saque') { this.saques.push(e); if (par) par.fim = e.t; }
+      else if (e.e === 'saque') { this.saques.push(e); if (par) { par.coleta = e; par.fim = e.t; } }
+      else if (e.e === 'vigia' && par) par.fim = e.ate;
       else if (e.e === 'caiu') { this.caiu = e.t; if (par) par.fim = e.t; }
     }
     this.totalParadas = this.rota.pontos.filter(p => p.enc.length).length || this.paradas.length;
@@ -152,7 +153,7 @@ class Expedicao {
         const alvo = this.vivos[0];
         if (alvo) p.dir = PZ.dirDe(alvo.n.x - p.x, alvo.n.y - p.y) || p.dir;
         if (this.caiu != null && t >= this.caiu) p.caido = true;
-        else if (t >= par.limpo && !alvo && t >= par.fim - REVISTA) p.estado = 'trabalha';
+        else if (par.coleta && !alvo && t >= par.limpo && t >= par.coleta.t - REVISTA && t < par.coleta.t) p.estado = 'trabalha';
         else for (const g of this.golpes) {
           if (g.t > t) break;
           const d = t - g.t;
@@ -231,7 +232,11 @@ class Expedicao {
     if (espera > 0) fase = 'Recuperando o fôlego';
     else if (t >= this.duracao) fase = segue ? 'Área limpa. Os infectados já voltam' : 'De volta ao portão';
     else if (perna && perna.volta) fase = this.motivo === 'derrota' ? 'Carregado de volta pro abrigo' : this.motivo === 'mochila' ? 'Mochila cheia: voltando' : 'Voltando pro abrigo';
-    else if (par && t >= par.t0 && t < par.fim) fase = t >= par.limpo && !this.vivos.length ? 'Revistando' : (par.ini.some(n => n.chefe) ? 'Enfrentando ' + par.ini.find(n => n.chefe).nome : 'Em combate');
+    else if (par && t >= par.t0 && t < par.fim) {
+      if (par.coleta && t >= par.coleta.t) fase = 'Vigiando a área';
+      else if (t >= par.limpo && !this.vivos.length) fase = 'Recolhendo saque';
+      else fase = par.ini.some(n => n.chefe) ? 'Enfrentando ' + par.ini.find(n => n.chefe).nome : 'Em combate';
+    }
     else fase = `A caminho da parada ${Math.min(feitas + 1, this.totalParadas)}`;
     const h = {
       rota: this.rota.nome, fase, vida, vidaMax: this.ex.vidaMax, carga, capacidade: this.ex.capacidade, xp,
@@ -247,11 +252,12 @@ class Expedicao {
     const t = this.t;
     // sacola de saque: cai onde o infectado tombou e voa pro jogador quando ele revista
     for (const par of this.paradas) {
-      if (t < par.aparece || t > par.fim + 0.1) continue;
+      const coleta = par.coleta;
+      if (!coleta || (!Object.keys(coleta.itens).length && !coleta.equip) || t < par.aparece || t > coleta.t) continue;
       for (const n of par.ini) {
         if (!(t >= n.morre + 0.45)) continue;
         let x = n.x - 0.35, y = n.y + 0.45, esc = 1;
-        const voa = (t - (par.fim - 0.45)) / 0.45;
+        const voa = (t - (coleta.t - 0.45)) / 0.45;
         if (voa > 0) { const k = Math.min(1, voa); x += (m.p.x - x) * k; y += (m.p.y - y) * k; esc = 1 - k * 0.7; }
         const c = A.iso(x, y), cai = Math.min(1, (t - n.morre - 0.45) / 0.18), sobe = Math.round((1 - cai) * 10 + (voa > 0 ? Math.sin(Math.min(1, voa) * Math.PI) * 14 : 0));
         const bx = Math.round(c.x - 5 * esc), by = Math.round(c.y - 9 * esc - sobe), w = Math.max(3, Math.round(10 * esc)), h = Math.max(3, Math.round(8 * esc));

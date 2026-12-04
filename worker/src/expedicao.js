@@ -56,7 +56,7 @@ function expedicaoPublica(e, attrs, flags) {
     const c = cs[i], ate = rondaAte(sim, t);
     ate.xp = xpDeRota(attrs.xpTotal, ate.xp, e.regras >= 10 && ROTAS[e.rota]?.comporta);
     const novo = sim.porKit > 0;   // rondas abertas antes do farm sem volta ao portão seguem do jeito antigo
-    const volta = simular(e.rota, c.attrs, c.semente, { dificuldade:sim.dificuldade, flags, temRegistro: true, vidaInicial: c.vidaInicial, origem: novo ? c.de : null, semVolta: novo, inverso: !!c.inv, ronda: e.regras >= 9 });
+    const volta = simular(e.rota, c.attrs, c.semente, { regras: e.regras, dificuldade:sim.dificuldade, flags, temRegistro: true, vidaInicial: c.vidaInicial, origem: novo ? c.de : null, semVolta: novo, inverso: !!c.inv, ronda: e.regras >= 9 });
     let log = volta.log, dur = c.dur;
     if (e.regras < 10) log = limitarXpLegado(log, attrs.xpTotal);
     if (novo && i === cs.length - 1 && sim.retorno > 0 && sim.de) {

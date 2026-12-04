@@ -5,7 +5,7 @@ import { AREAS_NOVAS, ITENS_NOVOS, RECEITAS_NOVAS, INIMIGOS_NOVOS, ROTAS_NOVAS, 
 
 import { AREAS_COMPORTA, ITENS_COMPORTA, RECEITAS_COMPORTA, INIMIGOS_COMPORTA, ROTAS_COMPORTA, DIFICULDADES, marcasDificuldade } from './comporta.js';
 import { reforcoComporta } from './pressao.js';
-export const VERSAO = 10;
+export const VERSAO = 11;
 
 // ---------- itens ----------
 // tipo: material | consumivel | missao | arma | protecao | mochila | ferramenta
@@ -294,7 +294,8 @@ export const ROTAS = {
   ...ROTAS_COMPORTA,
 };
 export const VEL_ANDAR = 1.9;        // células por segundo na rua
-const TEMPO_REVISTA = 3;           // segundos revistando depois de cada parada
+const TEMPO_REVISTA = 3;           // duração da revista nas versões anteriores
+const TEMPO_COLETA = 1.4;          // segundos para recolher depois que o combate acaba
 const RESPIRO = 6;                   // vida recuperada depois de cada parada vencida
 
 // ---------- progressão ----------
@@ -383,6 +384,7 @@ function golpe(rnd, atq, alvo, fator = 1) {
 export function simular(rotaId, attrs, semente, ctx = {}) {
   const rota = ROTAS[rotaId];
   const dificuldade = ctx.dificuldade || 'incursao';
+  const coletaRapida = (ctx.regras ?? VERSAO) >= 11;
   const desafio = rota.comporta ? DIFICULDADES[dificuldade] : null;
   const rnd = sorteador(semente), forca = (rota.chefe ? desafio?.forcaChefe : desafio?.forca) || rota.forca || 1;
   let sangramento = 0;
@@ -563,9 +565,14 @@ export function simular(rotaId, attrs, semente, ctx = {}) {
         }
       }
       const cura = Math.min(Math.round(attrs.respiro * (desafio?.cura ?? 1)), attrs.vidaMax - vida); vida += cura;
-      t += desafio?.revista ?? TEMPO_REVISTA; paradas++;
+      const fimAnterior = t + (desafio?.revista ?? TEMPO_REVISTA);
+      t = coletaRapida ? t + TEMPO_COLETA : fimAnterior; paradas++;
       log.push({ t: r1(t), e: 'saque', i, itens: ganho, xp, v: vida, carga, ...(equipGanho && pt.primeiraVez ? { equip: equipGanho } : {}) });
       salvos.push({ t: r1(t), xp, itens: desafio ? {} : { ...itens }, paradas, vida, equip: equipGanho, primeira, marcas: [...marcas] });
+      if (coletaRapida && ctx.ronda) {
+        log.push({ t: r1(t), e: 'vigia', ate: r1(fimAnterior) });
+        t = fimAnterior;
+      }
       if (carga >= attrs.capacidade && passo < ordem.length - 1) { motivo = 'mochila'; break; }
     }
   }
