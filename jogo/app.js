@@ -196,7 +196,6 @@ function entrarNoAbrigo(novo) {
   cena = null;
   $('tela-jogo').dataset.modo = 'abrigo';
   $('exp-hud').hidden = true;
-  atualizarNavegacao();
   atualizarFicha();
   $('hud-papel').hidden = estado.papel === 'jogador';
   $('hud-papel').textContent = { proprietario: 'Proprietário', administrador: 'Administrador', moderador: 'Moderador', suporte: 'Suporte' }[estado.papel] || '';
@@ -250,17 +249,13 @@ function torrada(txt) {
 }
 
 // ---------- painéis (um por vez; sempre param o boneco e devolvem o foco) ----------
-let painelAberto = null;
-const secoesPainel = { rotas: 'expedicoes', relatorio: 'expedicoes', mochila: 'mochila', bipe: 'bipe' };
-function atualizarNavegacao() {
-  const tela = $('tela-jogo');
+let painelAberto = null, voltarAoMenu = false;
+function atualizarPainelAtivo() {
+  const tela = $('tela-jogo'), botao = $('btn-menu');
   if (painelAberto) tela.dataset.painel = painelAberto;
   else delete tela.dataset.painel;
-  const secao = secoesPainel[painelAberto] || (!painelAberto && tela.dataset.modo === 'expedicao' ? 'expedicoes' : 'abrigo');
-  for (const b of $('barra-jogo').querySelectorAll('[data-secao-jogo]')) {
-    if (b.dataset.secaoJogo === secao) b.setAttribute('aria-current', 'page');
-    else b.removeAttribute('aria-current');
-  }
+  botao.hidden = !!painelAberto;
+  botao.setAttribute('aria-expanded', painelAberto === 'menu-jogo');
 }
 function mostrarDetalhe(id, detalhe) {
   $(id).dataset.detalhe = detalhe ? 'sim' : 'nao';
@@ -274,64 +269,53 @@ function irAoNpc(id) {
   $('cena').focus();
   motor.irFalar(npc);
 }
-function abrirMenuAbrigo() {
-  if (estado.expedicao) return abrirBipe('campo');
-  const servicos = [['prefeito', 'Registro, armazém e serviços'], ['wolf', 'Comércio, reparos e fabricação'], ['bashar', 'Chamados e contratos']];
-  $('abrigo-pessoas').innerHTML = servicos.map(([id, servico]) => {
-    const npc = M.NPCS.find(n => n.id === id);
-    return `<article class="modulo modulo-ficha abrigo-pessoa">
-      <canvas width="64" height="60" data-retrato-npc="${id}" aria-hidden="true"></canvas>
-      <div><h3>${esc(npc.nome)}</h3><p class="nota">${servico}</p></div>
-      <button class="botao" type="button" data-npc="${id}">Conversar <span class="sr-somente">com ${esc(npc.nome)}</span></button>
-    </article>`;
-  }).join('');
-  for (const c of $('abrigo-pessoas').querySelectorAll('[data-retrato-npc]')) {
-    const id = c.dataset.retratoNpc, npc = M.NPCS.find(n => n.id === id);
-    pintarRetrato(c, A.NPC_AP[npc.ap]);
-  }
-  abrirPainel('abrigo-menu', $('abrigo-t'));
+function abrirMenuJogo() {
+  $('btn-gestao').hidden = !!estado.expedicao || !estado.permissoes?.gestao;
+  abrirPainel('menu-jogo', $('menu-t'));
 }
-$('btn-abrigo').onclick = abrirMenuAbrigo;
+$('btn-menu').onclick = abrirMenuJogo;
 $('btn-rotas').onclick = () => abrirRotas();
-$('abrigo-pessoas').onclick = e => {
-  const btn = e.target.closest('[data-npc]');
-  if (btn) irAoNpc(btn.dataset.npc);
-};
 
 function abrirPainel(id, foco) {
+  const veioDoMenu = id !== 'menu-jogo' && (painelAberto === 'menu-jogo' || voltarAoMenu);
   fecharPainel(true);
   painelAberto = id;
+  voltarAoMenu = veioDoMenu;
   const box = $(id);
   box.hidden = false;
   box.scrollTop = 0;
   motor?.pausar(true);
   $('cena').tabIndex = -1;
-  atualizarNavegacao();
+  atualizarPainelAtivo();
   (foco || box.querySelector('h2[tabindex], button, input, select'))?.focus();
 }
 function fecharPainel(semFoco) {
   if (!painelAberto) return;
-  const id = painelAberto;
+  const id = painelAberto, abrirMenu = voltarAoMenu;
   $(id).hidden = true;
   painelAberto = null;
+  voltarAoMenu = false;
   $('cena').tabIndex = 0;
   motor?.pausar(false);
-  atualizarNavegacao();
+  atualizarPainelAtivo();
   if (id === 'relatorio' && $('tela-jogo').dataset.modo === 'expedicao') entrarNoAbrigo();
-  else if (id === 'relatorio' && !semFoco) abrirBipe('relatorios');
-  else if (!semFoco) $('cena').focus();
+  else if (!semFoco && id === 'relatorio') { abrirBipe('relatorios'); voltarAoMenu = abrirMenu; }
+  else if (!semFoco && abrirMenu) abrirMenuJogo();
+  else if (!semFoco) $(id === 'menu-jogo' ? 'btn-menu' : 'cena').focus();
 }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && painelAberto) { e.preventDefault(); fecharPainel(); return; }
   if ($('tela-jogo').hidden) return;
   const campo = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
   if (painelAberto === 'conversa' && !campo && /^[1-9]$/.test(e.key)) { const b = $('conversa-opcoes').querySelectorAll('button')[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } return; }
-  if (painelAberto || campo) return;
+  if (painelAberto || campo || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.code === 'KeyM') { e.preventDefault(); abrirMenuJogo(); }
   if (e.code === 'KeyI') { e.preventDefault(); abrirMochila(); }
   if (e.code === 'KeyB') { e.preventDefault(); abrirBipe(); }
   if (e.code === 'KeyG' && estado?.permissoes?.gestao) { e.preventDefault(); abrirGestao(); }
 });
 document.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => fecharPainel());
+document.querySelector('.painel-fundo').onclick = () => { if (painelAberto === 'menu-jogo') fecharPainel(); };
 document.querySelectorAll('[data-voltar-lista]').forEach(b => b.onclick = () => {
   const painel = $(b.dataset.voltarLista);
   mostrarDetalhe(painel.id, false);
@@ -393,8 +377,9 @@ async function escolher(npc, D, op, botao) {
 function sessaoAcabou() {
   if (painelAberto) $(painelAberto).hidden = true;
   painelAberto = null;
+  voltarAoMenu = false;
   $('cena').tabIndex = 0;
-  atualizarNavegacao();
+  atualizarPainelAtivo();
   presenca?.desligar(); motor?.parar(); cena = null;
   mostrar('tela-entrar');
 }
@@ -584,7 +569,6 @@ function entrarNaExpedicao() {
   presenca?.desligar(); presenca = null; $('hud-online').hidden = true;   // na rua cada um está por conta própria
   if (motor) motor.parar();
   $('tela-jogo').dataset.modo = 'expedicao';
-  atualizarNavegacao();
   $('btn-perto').hidden = true; $('demo-aviso').hidden = true;
   $('exp-hud').hidden = false; $('exp-feed').innerHTML = ''; $('exp-sinal').hidden = true; $('exp-carga-n').textContent = '';
   ajustarHudExp();
@@ -1177,8 +1161,8 @@ $('bipe-abas').onclick = e => {
 $('bipe-rotas').onclick = () => abrirRotas();
 $('bipe-bashar').onclick = () => irAoNpc('bashar');
 $('bipe-receita').onclick = () => abrirLoja('fabricar', opSalva().receita);
-$('bipe-cena').onclick = () => fecharPainel();
-$('bipe-voltar').onclick = () => { fecharPainel(); $('btn-recuar').click(); $('btn-recuar').focus(); };
+$('bipe-cena').onclick = () => { fecharPainel(true); $('cena').focus(); };
+$('bipe-voltar').onclick = () => { fecharPainel(true); $('btn-recuar').click(); $('btn-recuar').focus(); };
 $('bipe-abrir-relatorio').onclick = () => {
   const rel = opSalva().relatorio;
   if (rel && !estado.expedicao) mostrarRelatorio(rel);
@@ -1420,14 +1404,11 @@ $('gestao-resultados').onclick = async e => {
 iniciar();
 // o painel da expedição fica logo abaixo da ficha, que muda de altura (selo de cargo, objetivo, nome comprido)
 function ajustarHudExp() {
-  const barra = $('barra-jogo'), topo = document.querySelector('.hud-topo'), hud = $('exp-hud');
-  if (!barra.offsetHeight) return;
-  $('tela-jogo').style.setProperty('--altura-barra-jogo', barra.offsetHeight + 'px');
+  const topo = document.querySelector('.hud-topo'), hud = $('exp-hud');
   hud.style.top = matchMedia('(max-width: 760px)').matches ? '' : topo.offsetTop + topo.offsetHeight + 8 + 'px';
 }
 if (window.ResizeObserver) {
   const hudObserver = new ResizeObserver(ajustarHudExp);
-  hudObserver.observe($('barra-jogo'));
   hudObserver.observe(document.querySelector('.hud-topo'));
 }
 addEventListener('resize', ajustarHudExp);

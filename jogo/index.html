@@ -12,7 +12,7 @@
 <title>Depois da Queda — Prefeitura Z</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="jogo.css?v=abrigo-12">
+<link rel="stylesheet" href="jogo.css?v=menu-13">
 </head>
 <body data-tela="tela-carregando">
 
@@ -66,20 +66,12 @@
 <section id="tela-jogo" class="tela jogo" hidden>
   <canvas id="cena" tabindex="0" aria-label="Abrigo da União da Margem. Use WASD ou as setas pra andar, clique no chão pra ir até lá e E pra conversar."></canvas>
 
-  <header class="barra-jogo" id="barra-jogo">
-    <div class="barra-meta">
-      <a class="marca-jogo" href="../" aria-label="Site da Prefeitura Z"><img src="../img/brasao.png" alt="" width="36" height="36"><span><small>Prefeitura Z</small><strong>Depois da Queda</strong></span></a>
-      <div class="ficha"><b id="hud-nome"></b><span id="hud-sub"></span><span class="papel" id="hud-papel" hidden></span></div>
-      <button type="button" class="botao discreto" id="btn-ajustes">Ajustes</button>
-    </div>
-    <nav class="hud-menu" aria-label="Menu do jogo">
-      <button type="button" id="btn-abrigo" data-secao-jogo="abrigo">Abrigo</button>
-      <button type="button" id="btn-rotas" data-secao-jogo="expedicoes">Expedições</button>
-      <button type="button" id="btn-mochila" data-secao-jogo="mochila">Mochila <kbd>I</kbd></button>
-      <button type="button" id="btn-bipe" data-secao-jogo="bipe">Bipe <kbd>B</kbd></button>
-    </nav>
-  </header>
-  <div class="hud-topo"><div class="objetivo" id="objetivo" aria-live="polite"></div><button type="button" class="online" id="hud-online" hidden disabled></button></div>
+  <div class="hud-topo">
+    <div class="ficha"><b id="hud-nome"></b><span id="hud-sub"></span><span class="papel" id="hud-papel" hidden></span></div>
+    <div class="objetivo" id="objetivo" aria-live="polite"></div>
+    <button type="button" class="online" id="hud-online" hidden disabled></button>
+  </div>
+  <button type="button" class="botao menu-atalho" id="btn-menu" aria-haspopup="dialog" aria-controls="menu-jogo" aria-expanded="false"><span class="menu-simbolo" aria-hidden="true"></span>Menu <kbd aria-hidden="true">M</kbd></button>
   <div class="painel-fundo" aria-hidden="true"></div>
   <!-- expedição: tudo aqui vem do roteiro que o servidor mandou -->
   <div class="exp-hud" id="exp-hud" hidden>
@@ -99,10 +91,15 @@
   <button type="button" class="perto" id="btn-perto" hidden></button>
   <p class="torrada" id="torrada" role="status" hidden></p>
 
-  <section class="painel centro-painel largo" id="abrigo-menu" role="dialog" aria-labelledby="abrigo-t" hidden>
-    <div class="painel-topo"><div><p class="rotulo">União da Margem</p><h2 id="abrigo-t" tabindex="-1">Abrigo</h2></div><button type="button" class="fechar" data-fechar aria-label="Fechar">Esc</button></div>
-    <div class="abrigo-pessoas" id="abrigo-pessoas"></div>
-    <div class="acoes painel-acoes"><button type="button" class="botao" data-fechar>Voltar ao cenário</button><button type="button" class="botao" id="btn-gestao" hidden>Gestão <kbd>G</kbd></button></div>
+  <section class="painel menu-jogo" id="menu-jogo" role="dialog" aria-labelledby="menu-t" hidden>
+    <div class="painel-topo"><h2 id="menu-t" tabindex="-1">Menu</h2><button type="button" class="fechar" data-fechar aria-label="Fechar menu">Esc</button></div>
+    <nav class="menu-opcoes" aria-label="Atalhos do jogo">
+      <button type="button" id="btn-rotas" class="botao">Expedições</button>
+      <button type="button" id="btn-mochila" class="botao">Mochila <kbd aria-hidden="true">I</kbd></button>
+      <button type="button" id="btn-bipe" class="botao">Bipe <kbd aria-hidden="true">B</kbd></button>
+      <button type="button" id="btn-ajustes" class="botao">Ajustes</button>
+      <button type="button" id="btn-gestao" class="botao" hidden>Gestão <kbd aria-hidden="true">G</kbd></button>
+    </nav>
   </section>
 
   <div class="painel conversa" id="conversa" role="dialog" aria-labelledby="conversa-nome" hidden>
@@ -134,7 +131,8 @@
       <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas</dt><dd>Andar</dd></div>
       <div><dt>Clique ou toque no chão</dt><dd>Ir até lá</dd></div>
       <div><dt><kbd>E</kbd> ou clique na pessoa</dt><dd>Conversar</dd></div>
-      <div><dt><kbd>B</kbd></dt><dd>Bipe, com seus objetivos</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd>Abrir o menu</dd></div>
+      <div><dt><kbd>B</kbd> ou <kbd>I</kbd></dt><dd>Abrir o Bipe ou a Mochila</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Fechar a janela aberta</dd></div>
       <div><dt>Roda do mouse, <kbd>+</kbd> <kbd>−</kbd></dt><dd>Zoom</dd></div>
     </dl>
@@ -291,6 +289,6 @@
 <script src="motor.js?v=abrigo-12"></script>
 <script src="expedicao.js?v=coleta-11"></script>
 <script src="rede.js"></script>
-<script src="app.js?v=abrigo-12"></script>
+<script src="app.js?v=menu-13"></script>
 </body>
 </html>
