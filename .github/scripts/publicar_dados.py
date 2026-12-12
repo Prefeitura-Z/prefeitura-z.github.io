@@ -198,8 +198,13 @@ def ponte_site(lua):
         except (PermissionError, IOError) as e:
             print("ponte: sem permissão para gravar no servidor (subusuário precisa de 'Criar' e 'Editar' arquivos):", e)
             return
-        pedidos = sum(1 for l in entrada.decode("utf-8", "replace").splitlines() if l.startswith("O|"))
-        print(f"ponte: ok, {pedidos} pedido(s) pendente(s) enviados ao jogo")
+        linhas = entrada.decode("utf-8", "replace").splitlines()
+        pedidos = sum(linha.startswith("O|") for linha in linhas)
+        caixas = sum(linha.startswith("C|") for linha in linhas)
+        sinal_caixas = any(linha.strip().split("|")[:3] == ["F", "caixas", "1"]
+                          for linha in (saida or "").splitlines())
+        print(f"ponte: ok, {pedidos} pedido(s) da loja e {caixas} caixa(s) enviados ao jogo")
+        print(f"ponte: sinal de entrega de caixas {'confirmado pela API' if sinal_caixas else 'ausente na saída do servidor'}")
     except urllib.error.HTTPError as e:
         print(f"ponte: API do site respondeu HTTP {e.code}: {e.read()[:300].decode('utf-8', 'replace')}")
     except Exception as e:
